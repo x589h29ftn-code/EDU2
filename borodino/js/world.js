@@ -214,7 +214,7 @@
   }
 
   function buildTerrain(scene) {
-    const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
+    const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), wet = new Float32Array(nx * nz);
     const c = new THREE.Color();
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i, x = xs[i], z = zs[j];
@@ -224,6 +224,15 @@
       const sx = (hgt[j * nx + i2] - hgt[k]) / Math.max(0.5, xs[i2] - x || 1), sz = (hgt[j2 * nx + i] - hgt[k]) / Math.max(0.5, zs[j2] - z || 1);
       groundColor(c, x, z, Math.hypot(sx, sz));
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+      // waar het nat is: vertrapte modder bij de schans, wagensporen, rivieroever
+      let w = 0;
+      if (Math.abs(x - RX) < 120 && Math.abs(z - RZ) < 120) {
+        const dl = distPoly(L.lunette, x, z);
+        w = Math.max(w, (inPoly(L.lunette, x, z) ? 0.9 : S(40, 8, dl) * 0.75));
+      }
+      if (Math.abs(x + 600) < 700 && Math.abs(z - 300) < 600) w = Math.max(w, S(4.5, 1.2, distPoly(L.roadBattery, x, z)) * 0.8);
+      w = Math.max(w, S(26, 12, distPoly(L.river, x, z)) * 0.6);
+      wet[k] = w;
     }
     const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); let p = 0;
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
@@ -234,17 +243,34 @@
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('aWet', new THREE.BufferAttribute(wet, 1));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
     const nmap = tileNormalTex(256, 77, 4);
     const m = B.std({ vertexColors: true, roughness: 0.97, normalMap: nmap, normalScale: new THREE.Vector2(0.55, 0.55) }, 'terrain', (s) => {
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + B.GLSL_NOISE)
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWet; varying float vWet;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWet = aWet;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWet;\n' + B.GLSL_NOISE + B.GLSL_BUMP)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec2 wq = vFogWorld.xz;
           float n1 = fbm3v(wq*0.31); float n2 = vnoise(wq*2.1); float n3 = vnoise(wq*8.7);
           diffuseColor.rgb *= 0.8 + 0.4*n1 + 0.12*(n2-0.5) + 0.1*(n3-0.5);
           float dryp = smoothstep(0.52, 0.78, fbm3v(wq*0.045 + 7.0));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.22,1.06,0.7), dryp*0.6);`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.22,1.06,0.7), dryp*0.6);
+          // plassen en natte modder
+          float pud = smoothstep(0.7, 0.78, fbm3v(wq*0.45 + 3.1) + 0.12*vnoise(wq*3.0)) * vWet * vWet;
+          float damp = vWet * (0.55 + 0.45*vnoise(wq*0.8));
+          diffuseColor.rgb *= mix(1.0, 0.62, damp) * mix(1.0, 0.35, pud);
+          // fijne aardkluiten en voetsporen
+          float camD = length(vFogWorld - cameraPosition);
+          float bh = (fbm3v(wq*3.3)*0.05 + vnoise(wq*17.0)*0.012 + vnoise(wq*41.0)*0.004) * (1.0 - pud) * smoothstep(90.0, 8.0, camD);`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.55, damp*0.6);
+          roughnessFactor = mix(roughnessFactor, 0.2, pud);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          normal = bumpN(normal, -vViewPosition, bh);
+          vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          normal = normalize(mix(normal, upV, pud * 0.75));`);
     });
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true; mesh.castShadow = true;
@@ -256,20 +282,26 @@
   /* ---------- hemel ---------- */
   B.GLSL_SKY = B.GLSL_NOISE + B.GLSL_ATMOS + /* glsl */`
   uniform float uCloud; uniform float uTime;
+  float cloudD(vec2 p){
+    float n = fbmv(p*1.2)*0.62 + fbmv(p*4.3+3.0)*0.28 + vnoise(p*13.0)*0.1;
+    return smoothstep(0.6-uCloud*0.33, 0.84-uCloud*0.3, n);
+  }
   vec3 skyFull(vec3 d, float withSun){
     vec3 col = skyCore(d, withSun);
     float hy = d.y;
     if(hy > 0.0){
       vec2 p = d.xz/(hy+0.07) * 0.75 + uTime*vec2(0.0045, 0.0018);
-      float n = fbmv(p*1.2)*0.68 + fbmv(p*4.3+3.0)*0.32;
-      float cov = smoothstep(0.63-uCloud*0.33, 0.88-uCloud*0.3, n) * smoothstep(0.0, 0.2, hy);
+      float cov = cloudD(p) * smoothstep(0.0, 0.2, hy);
+      // zelfschaduw: hoeveel wolk ligt er tussen dit punt en de zon?
+      vec2 sd2 = normalize(uSunDir.xz + 1e-4);
+      float occ = cloudD(p + sd2*0.06) * 0.5 + cloudD(p + sd2*0.15) * 0.35 + cloudD(p + sd2*0.3) * 0.25;
       float mu = dot(d, uSunDir);
       vec3 amb = skyCore(vec3(0.0,1.0,0.0), 0.0);
-      vec3 lit = uSunColor*(0.30 + 1.1*pow(max(mu,0.0),4.0)) + amb*0.9;
-      vec3 dark = amb*0.55 + uSunColor*0.06;
-      vec3 cc = mix(lit, dark, smoothstep(0.25, 1.0, cov));
-      cc += uSunColor * 2.5 * pow(max(mu,0.0), 18.0) * (1.0-cov);
-      col = mix(col, cc, cov*0.93);
+      vec3 lit = uSunColor*(0.38 + 1.2*pow(max(mu,0.0),4.0)) * exp(-occ*1.8) + amb*0.85;
+      vec3 dark = amb*0.5 + uSunColor*0.05;
+      vec3 cc = mix(lit, dark, smoothstep(0.35, 1.0, cov) * 0.7);
+      cc += uSunColor * 3.0 * pow(max(mu,0.0), 12.0) * (1.0-cov) * smoothstep(0.0, 0.3, cov);
+      col = mix(col, cc, cov*0.95);
     }
     col = mix(col, fogColorDir(d), clamp(exp(-max(hy,0.0)*22.0)*0.7, 0.0, 1.0));
     return col;
@@ -441,6 +473,7 @@
         transformed.x += sw * sin(uTime*1.3 + ip.x*0.11 + ip.z*0.13);
         transformed.z += sw * 0.6 * cos(uTime*1.1 + ip.z*0.09);
       #endif`).replace('#include <common>', '#include <common>\nuniform float uTime;');
+    if (extra && extra.map) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + B.GLSL_TRANSLUCENT('0.45', 'vec3(1.0, 1.2, 0.6)'));
   });
 
   function buildForests(scene, q) {
@@ -554,6 +587,7 @@
           float w = 0.16 + 0.12*sin(uTime*1.9 + ip.x*0.35 + ip.z*0.21) + 0.06*sin(uTime*4.3 + ip.x*1.3);
           transformed.x += bend * w; transformed.z += bend * w * 0.4;
         #endif`);
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + B.GLSL_TRANSLUCENT('0.55', 'vec3(1.05, 1.25, 0.55)'));
     });
     const patches = {};
     const defs = {
@@ -729,6 +763,44 @@
     scene.add(mesh);
   }
 
+  /* losse stenen, aardkluiten en plukjes stro rond de draaiplekken */
+  function buildStones(scene, q) {
+    const rng = B.rng(77);
+    const geo = new THREE.IcosahedronGeometry(0.1, 1);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 1 + 0.35 * B.noise2(p.getX(i) * 20 + p.getZ(i) * 13, p.getY(i) * 20); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); }
+    geo.computeVertexNormals();
+    const n = q.stones || 2600;
+    const list = [];
+    const areas = [[RX - 5, RZ, 70, 0.55], [-650, 520, 40, 0.25], [-150, 12, 30, 0.2]];
+    for (const [cx, cz, rad, share] of areas) {
+      for (let i = 0; i < n * share; i++) {
+        const a = rng() * 6.28, r = Math.sqrt(rng()) * rad;
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        if (cx === -650 && distPoly(L.roadBattery, x, z) > 6) { if (rng() < 0.7) continue; }
+        list.push([x, z, 0.4 + Math.pow(rng(), 2.5) * 2.2, rng()]);
+      }
+    }
+    const mat = B.std({ vertexColors: false, color: 0xffffff, roughness: 0.92 }, 'stone', (s) => {
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + B.GLSL_NOISE)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          diffuseColor.rgb *= 0.75 + 0.5*vnoise(vFogWorld.xz*30.0 + vFogWorld.y*20.0);`);
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    const m4 = new THREE.Matrix4(), cl = new THREE.Color();
+    const cols = ['#5d554b', '#4a4036', '#6b6458', '#3f362c', '#7a7064'].map(lin);
+    list.forEach((s2, i) => {
+      const y = B.groundY(s2[0], s2[1]);
+      m4.compose(new THREE.Vector3(s2[0], y - 0.02 * s2[2], s2[1]), new THREE.Quaternion().setFromEuler(new THREE.Euler(rng() * 0.6, rng() * 6.28, rng() * 0.6)),
+        new THREE.Vector3(s2[2] * (0.7 + rng() * 0.6), s2[2], s2[2] * (0.7 + rng() * 0.6)));
+      mesh.setMatrixAt(i, m4);
+      mesh.setColorAt(i, cl.copy(cols[Math.floor(s2[3] * cols.length)]));
+    });
+    mesh.receiveShadow = true; mesh.castShadow = true;
+    B.fitInstBounds(mesh);
+    scene.add(mesh);
+  }
+
   B.World = {
     build(scene, q) {
       const t0 = performance.now();
@@ -741,6 +813,7 @@
       this.grass = buildGrass(scene, q);
       buildBuildings(scene);
       buildGabions(scene);
+      buildStones(scene, q);
       B.log && B.log('wereld: ' + Math.round(performance.now() - t0) + ' ms, rooster ' + nx + '×' + nz + ', bomen ' + B.treeCount + ' (dichtbij ' + B.leafTrees + ')');
     }
   };

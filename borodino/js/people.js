@@ -4,49 +4,94 @@
 (function () {
   const L = B.L;
 
-  /* ---- vertex-animatie: benen en armen draaien om heup en schouder ---- */
+  /* ---- vertex-animatie: benen (met knie), armen, voorover leunen, bouw en hoofdhouding ---- */
   const ANIM_PARS = /* glsl */`
     uniform float uTime;
     attribute float aPart; attribute float aIsCoat;
     attribute vec3 aCoat; attribute vec4 aAnim; attribute vec2 aPose;
+    varying vec3 vObj; varying float vCoatF; varying float vSeed;
     vec3 rotX(vec3 p, float a){ float c=cos(a), s=sin(a); return vec3(p.x, c*p.y - s*p.z, s*p.y + c*p.z); }
-    float partAngle(){
+    vec3 rotY(vec3 p, float a){ float c=cos(a), s=sin(a); return vec3(c*p.x + s*p.z, p.y, -s*p.x + c*p.z); }
+    float hsh(float x){ return fract(sin(x*91.7)*43758.55); }
+    /* zet een punt (of met w=0 een normaal) van de rustpose om naar de bewegende pose */
+    vec3 animate(vec3 p, bool isDir){
       float ph = uTime*6.2831*aAnim.y + aAnim.x;
-      float sw = sin(ph)*aAnim.z;
+      float walk = aAnim.z;
+      float sw = sin(ph)*walk;
       float work = aAnim.w * (0.5+0.5*sin(uTime*2.2 + aAnim.x*3.0));
-      if(aPart > 0.5 && aPart < 1.5) return  sw*0.42;
-      if(aPart > 1.5 && aPart < 2.5) return -sw*0.42;
-      if(aPart > 2.5 && aPart < 3.5) return -sw*0.10 - work*1.1 + aPose.x;
-      if(aPart > 3.5 && aPart < 4.5) return  sw*0.45 - work*1.3 + aPose.y;
-      return 0.0;
-    }
-    vec3 partPivot(){
-      if(aPart > 0.5 && aPart < 2.5) return vec3(0.0, 0.92, 0.0);
-      if(aPart > 2.5 && aPart < 4.5) return vec3(0.0, 1.43, 0.0);
-      return vec3(0.0);
+      vec3 o = isDir ? vec3(0.0) : vec3(1.0);
+      // benen: eerst de knie (onderbeen buigt naar achteren als het been naar voren zwaait), dan de heup
+      if(aPart > 0.5 && aPart < 2.5){
+        float side = aPart < 1.5 ? 1.0 : -1.0;
+        float hip = side * sw * 0.42;
+        float knee = max(0.0, side * cos(ph)) * 0.75 * walk + 0.05;
+        if(position.y < 0.5){ vec3 kv = vec3(0.0, 0.48, 0.0) * o; p = rotX(p - kv, knee) + kv; }
+        vec3 hv = vec3(0.0, 0.92, 0.0) * o; p = rotX(p - hv, hip) + hv;
+      }
+      // armen
+      if(aPart > 2.5 && aPart < 4.5){
+        float a = aPart < 3.5 ? (-sw*0.10 - work*1.1 + aPose.x) : (sw*0.45 - work*1.3 + aPose.y);
+        vec3 sv = vec3(0.0, 1.43, 0.0) * o; p = rotX(p - sv, a) + sv;
+      }
+      // hoofd: een beetje opzij of omlaag kijken
+      if(aPart < 0.5 && abs(position.x) < 0.16 && position.y > 1.52){
+        vec3 nv = vec3(0.0, 1.52, 0.0) * o;
+        p = rotY(rotX(p - nv, (hsh(aAnim.x) - 0.35) * 0.25), (hsh(aAnim.x + 3.1) - 0.5) * 0.6) + nv;
+      }
+      // bovenlijf leunt voorover tijdens het marcheren
+      float lean = (0.03 + 0.07*walk + 0.06*hsh(aAnim.x + 7.7) - 0.03) ;
+      float wgt = smoothstep(0.82, 1.15, position.y) * (aPart > 0.5 && aPart < 2.5 ? 0.0 : 1.0);
+      vec3 wv = vec3(0.0, 0.9, 0.0) * o;
+      p = mix(p, rotX(p - wv, lean) + wv, wgt);
+      // bouw: smaller of breder
+      if(!isDir) p.xz *= 0.92 + 0.16*hsh(aAnim.x + 1.3);
+      return p;
     }
     float bodyBob(){ float ph = uTime*6.2831*aAnim.y + aAnim.x; return abs(cos(ph))*0.035*aAnim.z + sin(uTime*1.3+aAnim.x)*0.006; }
   `;
+  /* stof: plooien en weefsel als reliëf, vlekken, modder naar de voeten toe */
+  const FABRIC = /* glsl */`
+    varying vec3 vObj; varying float vCoatF; varying float vSeed;
+    float fabricH(vec3 p){
+      float ang = atan(p.z, p.x);
+      float folds = sin(ang*11.0 + p.y*7.0 + sin(p.y*23.0)*0.8) * smoothstep(1.35, 0.5, p.y) * 0.6
+                  + sin(p.y*46.0 + sin(ang*5.0)*3.0) * 0.25;
+      return folds * 0.0045 + vnoise(vec2(ang*30.0, p.y*160.0)) * 0.0012;
+    }`;
   function animMaterial(key) {
-    const m = B.std({ vertexColors: true, roughness: 0.85 }, 'anim-' + key, (s) => {
+    const opts = { vertexColors: true, roughness: 0.88 };
+    const sheen = B.Q && B.Q.sheen;
+    const base = sheen ? new THREE.MeshPhysicalMaterial(Object.assign(opts, { sheen: 0.7, sheenRoughness: 0.55, sheenColor: new THREE.Color(0.55, 0.55, 0.52), envMapIntensity: 0.55 }))
+                       : new THREE.MeshStandardMaterial(Object.assign(opts, { envMapIntensity: 0.55 }));
+    const m = B.mat(base, 'anim-' + key + (sheen ? '-s' : ''), (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + ANIM_PARS)
-        .replace('#include <beginnormal_vertex>', `vec3 objectNormal = vec3(normal);
-          float sAng = partAngle(); if(sAng != 0.0) objectNormal = rotX(objectNormal, sAng);`)
-        .replace('#include <begin_vertex>', `vec3 transformed = vec3(position);
-          if(sAng != 0.0){ vec3 pv = partPivot(); transformed = rotX(transformed - pv, sAng) + pv; }
-          transformed.y += bodyBob();`)
+        .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normalize(animate(vec3(normal), true));`)
+        .replace('#include <begin_vertex>', `vec3 transformed = animate(vec3(position), false);
+          transformed.y += bodyBob();
+          vObj = position; vCoatF = aIsCoat; vSeed = aAnim.x;`)
         .replace('#include <color_vertex>', `#include <color_vertex>
           vColor.rgb = mix(vColor.rgb, aCoat, aIsCoat);`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + B.GLSL_NOISE + B.GLSL_BUMP + FABRIC)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float camD = length(vFogWorld - cameraPosition);
+          float detail = smoothstep(60.0, 6.0, camD);
+          // verschoten en vlekkerige stof
+          diffuseColor.rgb *= 0.86 + 0.28 * vnoise(vObj.xy*7.0 + vSeed*13.0) * mix(0.4, 1.0, vCoatF);
+          // modder: hoe lager, hoe vuiler; per soldaat anders
+          float mud = (1.0 - smoothstep(0.08, 0.75, vObj.y)) * (0.35 + 0.5*fract(vSeed*7.31));
+          mud *= 0.7 + 0.6*vnoise(vObj.xz*22.0 + vObj.y*9.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.065, 0.045), clamp(mud, 0.0, 0.85));`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          if(detail > 0.01) normal = bumpN(normal, -vViewPosition, fabricH(vObj) * detail * mix(0.3, 1.0, vCoatF));`);
     });
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, B.U);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + ANIM_PARS)
-        .replace('#include <begin_vertex>', `vec3 transformed = vec3(position);
-          float sAng = partAngle(); if(sAng != 0.0){ vec3 pv = partPivot(); transformed = rotX(transformed - pv, sAng) + pv; }
+        .replace('#include <begin_vertex>', `vec3 transformed = animate(vec3(position), false);
           transformed.y += bodyBob();`);
     };
-    depth.customProgramCacheKey = () => 'anim-depth';
+    depth.customProgramCacheKey = () => 'anim-depth2';
     return { m, depth };
   }
 
@@ -96,6 +141,15 @@
     P.add(lth([[0, 1.53], [0.06, 1.55], [0.085, 1.6], [0.092, 1.66], [0.085, 1.71], [0.05, 1.745], [0, 1.75]], 12), skin, B.M(0, 0, 0.015, 0, 0, 0, 1, 1, 1.12));
     det(() => P.add(new THREE.BoxGeometry(0.03, 0.04, 0.03), skin, B.M(0, 1.64, 0.11))); // neus
     P.add(new THREE.SphereGeometry(0.093, lo ? 5 : 9, lo ? 3 : 6, 0, Math.PI * 2, 0, Math.PI * 0.55), '#2a2016', B.M(0, 1.66, -0.005, -0.35, 0, 0, 1, 1, 1.05)); // haar
+    det(() => {
+      for (const sx of [-1, 1]) {
+        P.add(new THREE.SphereGeometry(0.011, 6, 4), '#1a1410', B.M(sx * 0.034, 1.668, 0.106)); // ogen
+        P.add(new THREE.BoxGeometry(0.036, 0.009, 0.012), '#2a1f16', B.M(sx * 0.035, 1.688, 0.106, 0, 0, -sx * 0.12)); // wenkbrauwen
+        P.add(new THREE.SphereGeometry(0.022, 6, 5), skin, B.M(sx * 0.092, 1.645, 0.01, 0, 0, 0, 0.5, 1, 0.8)); // oren
+      }
+      P.add(new THREE.BoxGeometry(0.075, 0.016, 0.02), '#2e2218', B.M(0, 1.612, 0.106, 0.15)); // snor
+      P.add(new THREE.BoxGeometry(0.05, 0.03, 0.02), '#9c7462', B.M(0, 1.588, 0.1)); // kin
+    });
     // sjako
     P.add(lth([[0, 1.72], [0.1, 1.72], [0.105, 1.8], [0.112, 1.92], [0.106, 1.93], [0.08, 1.915], [0, 1.915]], 14), shako, B.M(0, 0, 0));
     det(() => P.add(new THREE.CylinderGeometry(0.105, 0.105, 0.012, 12, 1, false, -1.1, 2.2), '#070707', B.M(0, 1.725, 0.035, 0.32, 0, 0, 1, 1, 1.35))); // klep

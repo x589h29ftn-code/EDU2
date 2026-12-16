@@ -8,10 +8,10 @@
 
   const dpr = window.devicePixelRatio || 1;
   const QUALITY = B.QUALITY = {
-    hoog: { pr: Math.min(dpr, 1.5), shadow: 4096, grass: 70000, trees: 12, msaa: true, dof: true, dofN: 28, terr: 1, ao: 12, cs: 12, shaft: 16, mb: true, fx: 1, maxP: 14000, smokeShadow: 256 },
-    normaal: { pr: 1, shadow: 2048, grass: 38000, trees: 15, msaa: false, dof: true, dofN: 22, terr: 1.25, ao: 8, cs: 8, shaft: 12, mb: true, fx: 0.85, maxP: 11000, smokeShadow: 256 },
-    mobiel: { pr: Math.min(dpr, 2) * 0.55, shadow: 1024, grass: 9000, trees: 22, treeNear: 220, treeMid: 900, msaa: false, dof: true, dofN: 14, terr: 2.0, ao: 6, cs: 6, shaft: 8, mb: true, fx: 0.55, maxP: 7000, smokeShadow: 128, minScale: 0.55 },
-    licht: { pr: 0.75, shadow: 1024, grass: 14000, trees: 20, msaa: false, dof: false, terr: 1.8, ao: 0, cs: 0, shaft: 0, mb: false, fx: 0.7, maxP: 9000, smokeShadow: 128 }
+    hoog: { pr: Math.min(dpr, 1.5), shadow: 4096, grass: 70000, trees: 12, msaa: true, dof: true, dofN: 28, terr: 1, ao: 12, cs: 12, shaft: 16, mb: true, fx: 1, maxP: 14000, smokeShadow: 256, sheen: true, stones: 2600 },
+    normaal: { pr: 1, shadow: 2048, grass: 38000, trees: 15, msaa: false, dof: true, dofN: 22, terr: 1.25, ao: 8, cs: 8, shaft: 12, mb: true, fx: 0.85, maxP: 11000, smokeShadow: 256, sheen: true, stones: 2000 },
+    mobiel: { pr: Math.min(dpr, 2) * 0.55, shadow: 1024, grass: 9000, trees: 22, treeNear: 220, treeMid: 900, msaa: false, dof: true, dofN: 14, terr: 2.0, ao: 6, cs: 6, shaft: 8, mb: true, fx: 0.55, maxP: 7000, smokeShadow: 128, minScale: 0.55, sheen: false, stones: 700 },
+    licht: { pr: 0.75, shadow: 1024, grass: 14000, trees: 20, msaa: false, dof: false, terr: 1.8, ao: 0, cs: 0, shaft: 0, mb: false, fx: 0.7, maxP: 9000, smokeShadow: 128, sheen: false, stones: 900 }
   };
   B.isMobile = (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820) || /iPhone|iPad|Android/i.test(navigator.userAgent);
 
@@ -223,7 +223,7 @@
     fade *= 1 - S(77.0, 79.0, tt);     // naar zwart
     for (const s of shots) { const d = Math.abs(tt - s.start); if (s.start > 7 && s.start < 77 && d < 0.35) fade *= lerp(0.0, 1.0, d / 0.35) * 0.6 + 0.4; }
     f.uFade.value = fade;
-    f.uExposure.value = tt < 18 ? 0.8 : 0.95;
+    f.uExposure.value = tt < 18 ? 0.9 : 1.12;
 
     // titels
     let html = '';

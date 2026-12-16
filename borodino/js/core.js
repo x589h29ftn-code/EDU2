@@ -135,6 +135,30 @@ vec3 applyFog(vec3 col, vec3 wp){
 }
 `;
 
+/* Reliëf uit een procedurele hoogte (bump mapping, Mikkelsen): geen textuur nodig. */
+B.GLSL_BUMP = /* glsl */`
+vec3 bumpN(vec3 n, vec3 pos, float h){
+  vec3 dpx = dFdx(pos), dpy = dFdy(pos);
+  float dhx = dFdx(h), dhy = dFdy(h);
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
+  float det = dot(dpx, r1);
+  vec3 g = sign(det) * (dhx * r1 + dhy * r2);
+  return normalize(abs(det) * n - g);
+}`;
+/* Doorschijnend: gras en blad laten zonlicht door als je tegen de zon in kijkt.
+ * Komt na de lichtberekening; gebruikt dezelfde zonneschaduw en de rookschaduw. */
+B.GLSL_TRANSLUCENT = (k, tint) => /* glsl */`
+  {
+    #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      float trSh = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, vDirectionalShadowCoord[ 0 ] );
+    #else
+      float trSh = 1.0;
+    #endif
+    vec3 Vw = normalize(vFogWorld - cameraPosition);
+    float back = pow(max(dot(Vw, uSunDir), 0.0), 3.0);
+    reflectedLight.directDiffuse += diffuseColor.rgb * ${tint} * uSunColor * (0.06 + back) * ${k} * trSh * smokeT(vFogWorld);
+  }`;
+
 /* Nevel in alle standaardmaterialen: three's eigen fog-chunks worden vervangen. */
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogWorld;\n#endif';
 THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
@@ -414,14 +438,35 @@ B.Post = class {
     this.matFinal = M({
       tColor: T(), tDepth: T(), tBloom: T(), uTexel: V2(), uRes: V2(),
       uNear: F(0.5), uFar: F(16000), uFocus: F(10), uAperture: F(), uExposure: F(1), uBloom: F(0.06), uTime: F(), uFade: F(1),
-      uLetterbox: F(0.12), uGrade: F(1), uDof: F(q.dof ? 1 : 0)
+      uLetterbox: F(0.12), uGrade: F(1), uDof: F(q.dof ? 1 : 0), uToneAgx: F(1)
     }, /* glsl */`
         uniform sampler2D tColor, tDepth, tBloom; uniform vec2 uTexel, uRes;
-        uniform float uNear, uFar, uFocus, uAperture, uExposure, uBloom, uTime, uFade, uLetterbox, uGrade, uDof;
+        uniform float uNear, uFar, uFocus, uAperture, uExposure, uBloom, uTime, uFade, uLetterbox, uGrade, uDof, uToneAgx;
         varying vec2 vUv;
         float linZ(float d){ return (uNear*uFar)/(uFar - d*(uFar-uNear)); }
         float coc(float z){ return clamp(uAperture * abs(z-uFocus)/max(z,0.01) * uRes.y/1080.0, 0.0, 14.0); }
         vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.,1.); }
+        /* AgX: zachtere overgang naar wit, kleuren lopen niet door naar geel/cyaan in het felle licht */
+        vec3 agxCurve(vec3 x){ vec3 x2 = x*x; vec3 x4 = x2*x2;
+          return 15.5*x4*x2 - 40.14*x4*x + 31.96*x4 - 6.868*x2*x + 0.4298*x2 + 0.1191*x - 0.00232; }
+        vec3 agx(vec3 v){
+          const mat3 m = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                              0.0784335999999992, 0.878468636469772, 0.0784336,
+                              0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+          const mat3 mi = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+                               -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+                               -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+          const float lo = -12.47393, hi = 4.026069;
+          v = m * max(v, vec3(1e-10));
+          v = clamp(log2(v), lo, hi); v = (v - lo) / (hi - lo);
+          v = agxCurve(v);
+          // 'punchy' look: iets meer contrast en verzadiging
+          float l = dot(v, vec3(0.2126, 0.7152, 0.0722));
+          v = pow(max(v, 0.0), vec3(1.18)); l = dot(v, vec3(0.2126, 0.7152, 0.0722));
+          v = l + 1.12 * (v - l);
+          v = mi * v;
+          return clamp(v, 0.0, 1.0);
+        }
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
         void main(){
           vec2 uv = vUv;
@@ -450,8 +495,7 @@ B.Post = class {
           }
           col += texture2D(tBloom, uv).rgb * uBloom;
           col *= uExposure;
-          col = aces(col);
-          col = pow(col, vec3(1.0/2.2));
+          col = uToneAgx > 0.5 ? agx(col) : pow(aces(col), vec3(1.0/2.2));
           float l = dot(col, vec3(0.299,0.587,0.114));
           vec3 g = mix(vec3(l), col, 0.82);
           g += vec3(-0.012, 0.004, 0.018) * (1.0-l) + vec3(0.02,0.008,-0.018)*l;

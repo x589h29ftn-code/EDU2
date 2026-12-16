@@ -87,7 +87,17 @@ nieuwer, Chrome op Android). Daarvoor is een browser met WebGL 2 nodig.
   Kolotsja, Borodino, de Rajevski-schans als lunet met borstwering, schanskorven en gracht),
   tienduizenden bomen in drie detailniveaus, gras dat meebeweegt in de wind, en houten izba's.
 - **Mensen** (`js/people.js`): duizenden soldaten met loop- en werkanimaties in de
-  vertex-shader (ook in de schaduw), kanonnen met terugslag, vaandels die wapperen.
+  vertex-shader (ook in de schaduw): knieën die buigen, een bovenlijf dat voorover leunt,
+  en per soldaat een andere bouw en hoofdhouding. De jassen krijgen plooien en weefsel als
+  reliëf, wolglans (op *hoog* en *normaal*), vlekken en modder die naar de voeten toe
+  toeneemt. Dichtbij hebben de gezichten ogen, wenkbrauwen, oren en een snor. Verder
+  kanonnen met terugslag en vaandels die wapperen.
+- **Grond**: reliëf van aardkluiten en voetsporen, natte modder en plassen bij de schans,
+  langs de wagensporen en aan de oever (glanzend, met de lucht erin), en losse stenen en kluiten.
+- **Gras en blad** laten zonlicht door: met de zon erachter gloeien ze op.
+- **Wolken** met zelfschaduw: donkerder waar er meer wolk tussen jou en de zon zit, en lichte randen rond de zon.
+- **Tonemapping** met AgX in plaats van ACES: hooglichten lopen zachter uit naar wit en
+  kleuren verlopen minder, wat dichter bij een filmcamera komt.
 - **Geluid** (`js/audio.js`): alles gesynthetiseerd met WebAudio. Kanonschoten komen met
   geluidssnelheid aan (343 m/s), dus verre schoten hoor je pas na de rookwolk. Daarbij wind,
   vogels, geweervuur, trommels en sobere strijkersachtige muziek.
