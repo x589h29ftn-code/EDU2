@@ -3,7 +3,7 @@
 'use strict';
 (function () {
   const L = B.L;
-  const MAXP = 14000;
+  let MAXP = 14000;
 
   function makeAtlas() {
     const T = 256, S = 512;
@@ -41,7 +41,7 @@
   const VS = /* glsl */`
     attribute vec3 iPos; attribute vec4 iData; attribute vec3 iCol;
     varying vec2 vUv; varying vec4 vData; varying vec3 vCol; varying float vViewZ; varying vec2 vSunT;
-    varying vec3 vFogC; varying float vFogF; varying vec3 vLight; varying float vPhase; varying vec2 vTile;
+    varying vec3 vFogC; varying float vFogF; varying vec3 vLight; varying float vPhase; varying vec2 vTile; varying float vSmT;
     uniform vec3 uAmb;
     void main(){
       vec3 camR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
@@ -71,11 +71,12 @@
       vFogF = 1.0 - exp(-od);
       vFogC = fogColorDir(rd);
       vLight = uAmb;
+      vSmT = mix(1.0, smokeT(iPos + uSunDir * iData.x * 0.5), 0.6);
     }`;
   const FS = /* glsl */`
     uniform sampler2D tAtlas, tDepth; uniform vec2 uRes; uniform float uNear, uFar; uniform vec3 uSunColor;
     varying vec2 vUv; varying vec4 vData; varying vec3 vCol; varying float vViewZ; varying vec2 vSunT;
-    varying vec3 vFogC; varying float vFogF; varying vec3 vLight; varying float vPhase; varying vec2 vTile;
+    varying vec3 vFogC; varying float vFogF; varying vec3 vLight; varying float vPhase; varying vec2 vTile; varying float vSmT;
     float linZ(float d){ return (uNear*uFar)/(uFar - d*(uFar-uNear)); }
     void main(){
       vec2 suv = gl_FragCoord.xy / uRes;
@@ -97,8 +98,8 @@
         return;
       }
       float occ = texture2D(tAtlas, vTile + clamp(vUv + vSunT*0.13, 0.01, 0.99)*0.5).g;
-      float sunVis = exp(-occ*2.6);
-      float trans = exp(-thick*2.2);
+      float sunVis = exp(-occ*2.6) * vSmT;
+      float trans = exp(-thick*2.2) * vSmT;
       float fwd = vPhase;
       vec3 sunC = uSunColor;
       if(kind > 1.5 && kind < 2.5){
@@ -112,8 +113,29 @@
       gl_FragColor = vec4(col * a, a);
     }`;
 
+  const SVS = /* glsl */`
+    attribute vec3 iPos; attribute vec4 iData;
+    varying vec2 vUv; varying float vA; varying vec2 vTile;
+    void main(){
+      vec3 camR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+      vec3 camU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+      float s = iData.x, rot = iData.y; float c = cos(rot), sn = sin(rot);
+      vec2 q = vec2(c*position.x - sn*position.y, sn*position.x + c*position.y);
+      vec3 wp = iPos + (camR*q.x + camU*q.y) * s;
+      gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      vUv = position.xy + 0.5;
+      float k = iData.w;
+      vA = (k > 0.5 && k < 1.5) ? 0.0 : iData.z * (k > 3.5 ? 0.3 : 1.0);
+      float ti = floor(mod(abs(rot)*7.0, 4.0));
+      vTile = vec2(mod(ti, 2.0), floor(ti/2.0)) * 0.5;
+    }`;
+  const SFS = /* glsl */`
+    uniform sampler2D tAtlas; varying vec2 vUv; varying float vA; varying vec2 vTile;
+    void main(){ float d = texture2D(tAtlas, vTile + clamp(vUv, 0.01, 0.99)*0.5).r; gl_FragColor = vec4(d * vA * 2.2, 0.0, 0.0, 1.0); }`;
+
   B.FX = {
     build(smokeScene) {
+      MAXP = B.Q.maxP || 14000;
       this.atlas = makeAtlas();
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
@@ -137,11 +159,24 @@
       });
       const mesh = new THREE.Mesh(g, this.mat); mesh.frustumCulled = false;
       smokeScene.add(mesh);
+      this.mesh = mesh;
+      // rookschaduwkaart
+      this.shMat = new THREE.ShaderMaterial({
+        uniforms: { tAtlas: { value: this.atlas } }, vertexShader: SVS, fragmentShader: SFS,
+        transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending
+      });
+      const res = B.Q.smokeShadow || 256;
+      this.shRT = new THREE.WebGLRenderTarget(res, res, { type: B.hdrType || THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.shCam = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 6000);
+      this.shScene = new THREE.Scene();
+      this.shMesh = new THREE.Mesh(g, this.shMat); this.shMesh.frustumCulled = false; this.shScene.add(this.shMesh);
+      B.U.tSmokeSh.value = this.shRT.texture;
       this.schedule();
     },
 
     schedule() {
       const rng = B.rng(1709);
+      const FXS = B.Q.fx || 1;
       const P = this.P = { t0: [], life: [], x: [], y: [], z: [], vx: [], vy: [], vz: [], k: [], rise: [], s0: [], s1: [], tau: [], a0: [], kind: [], rot: [], rs: [], grav: [], cr: [], cg: [], cb: [], wind: [] };
       const push = (o) => { for (const key in P) P[key].push(o[key] === undefined ? 0 : o[key]); };
       this.sounds = []; this.flashes = []; this.gunFires = [];
@@ -179,7 +214,7 @@
           fires.push(t);
           const dx = Math.sin(g.rot), dz = Math.cos(g.rot);
           const mx = g.x + dx * 2.2, mz = g.z + dz * 2.2, my = g.y + 1.05;
-          gunSmoke(t, mx, my, mz, dx, dz, g.redoubt ? 32 : 12, !g.redoubt);
+          gunSmoke(t, mx, my, mz, dx, dz, Math.ceil((g.redoubt ? 32 : 12) * FXS), !g.redoubt);
           this.flashes.push({ t, x: mx, y: my + 0.5, z: mz, near: g.redoubt });
           this.sounds.push({ t, x: mx, y: my, z: mz, type: 'cannon' });
           t += g.redoubt ? 7.5 + rng() * 4 : 9 + rng() * 8;
@@ -195,7 +230,7 @@
       ];
       for (let t = 30; t < 96; t += 2.2 + rng() * 2.5) {
         const ln = volleyLines[Math.floor(rng() * volleyLines.length)];
-        const n = 26;
+        const n = Math.ceil(26 * FXS);
         const adv = Math.max(0, t - 36) * 1.0;
         for (let i = 0; i < n; i++) {
           const f = i / (n - 1);
@@ -223,14 +258,14 @@
       impacts.push([50.6, RX - 34, RZ + 9], [56.2, RX - 39, RZ - 14], [59.4, RX + 14, RZ + 20]);
       impacts.forEach(([t, x, z]) => {
         const y = B.groundY(x, z);
-        for (let i = 0; i < 16; i++) {
+        for (let i = 0; i < Math.ceil(16 * FXS); i++) {
           const a = rng() * 6.28, h = rng();
           push({
             t0: t, life: 2.8 + rng() * 1.5, x, y: y + 0.3, z, vx: Math.cos(a) * (2 + rng() * 6), vy: 9 + h * 16, vz: Math.sin(a) * (2 + rng() * 6), k: 0.6,
             grav: 9.8, s0: 0.6 + rng() * 0.8, s1: 2.5 + rng() * 2.5, tau: 0.8, a0: 0.95, kind: 2, rot: rng() * 6, rs: (rng() - 0.5) * 2, cr: DIRT[0], cg: DIRT[1], cb: DIRT[2]
           });
         }
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < Math.ceil(10 * FXS); i++) {
           const a = rng() * 6.28;
           push({
             t0: t + 0.05 + rng() * 0.3, life: 14 + rng() * 10, x, y: y + 0.6, z, vx: Math.cos(a) * 5, vy: 2 + rng() * 5, vz: Math.sin(a) * 5, k: 1.2,
@@ -246,7 +281,7 @@
       {
         const ca = L.roadBattery[2], cb = L.roadBattery[3];
         const dl = Math.hypot(cb[0] - ca[0], cb[1] - ca[1]); const dx = (cb[0] - ca[0]) / dl, dz = (cb[1] - ca[1]) / dl;
-        for (let t = 28; t < 47; t += 0.07) {
+        for (let t = 28; t < 47; t += 0.07 / FXS) {
           const head = (t - 32) * 1.35 + 40; const along = head - rng() * 53; const side = (rng() - 0.5) * 4.5;
           const x = ca[0] + dx * along - dz * side, z = ca[1] + dz * along + dx * side;
           push({ t0: t, life: 7 + rng() * 4, x, y: B.groundY(x, z) + 0.2, z, vx: (rng() - 0.5), vy: 0.3, vz: (rng() - 0.5), k: 1, rise: 0.15,
@@ -256,14 +291,14 @@
       // rook van kampvuren bij de reserves
       [[-560, 330], [-430, 170], [-880, 1010], [-720, 760], [-300, 60], [150, -60], [60, 120]].forEach(([x, z], ci) => {
         const y = B.groundY(x, z) + 0.5;
-        for (let t = -40; t < 100; t += 0.9) push({ t0: t + ci * 0.1, life: 30, x: x + (rng() - 0.5), y, z: z + (rng() - 0.5), rise: 1.1 + rng() * 0.4, s0: 0.6, s1: 9 + rng() * 5, tau: 12, a0: 0.2, kind: 0, rot: rng() * 6, rs: 0.04, cr: 0.6, cg: 0.6, cb: 0.62, wind: 1.1 });
+        for (let t = -40; t < 100; t += 0.9 / FXS) push({ t0: t + ci * 0.1, life: 30, x: x + (rng() - 0.5), y, z: z + (rng() - 0.5), rise: 1.1 + rng() * 0.4, s0: 0.6, s1: 9 + rng() * 5, tau: 12, a0: 0.2, kind: 0, rot: rng() * 6, rs: 0.04, cr: 0.6, cg: 0.6, cb: 0.62, wind: 1.1 });
       });
       // het brandende Borodino
       const fires = (L.houses || []).filter((h, i) => i % 6 === 1).slice(0, 5);
       this.fireSpots = fires;
       fires.forEach(([x, z], fi) => {
         const y = B.groundY(x, z) + 3;
-        for (let t = -70 + fi * 0.3; t < 100; t += 0.55) {
+        for (let t = -70 + fi * 0.3; t < 100; t += 0.55 / FXS) {
           push({
             t0: t, life: 55 + rng() * 15, x: x + (rng() - 0.5) * 4, y, z: z + (rng() - 0.5) * 4, vx: 0, vy: 0, vz: 0, k: 1,
             rise: 2.4 + rng() * 1.2, s0: 9, s1: 40 + rng() * 20, tau: 9, a0: 0.5, kind: 3, rot: rng() * 6, rs: 0.05,
@@ -285,7 +320,7 @@
       }
 
       // de rookdeken die over het veld blijft hangen
-      for (let t = 26; t < 96; t += 0.2) {
+      for (let t = 26; t < 96; t += 0.2 / FXS) {
         const pick = rng();
         let x, z;
         if (pick < 0.45) { x = -2020 + (rng() - 0.5) * 260; z = -300 + rng() * 2200; }
@@ -348,6 +383,19 @@
       this.geo.instanceCount = n;
       this.aPos.needsUpdate = true; this.aData.needsUpdate = true; this.aCol.needsUpdate = true;
       this.alive = n;
+    },
+
+    /* de rook vanuit de zon bekijken en de dichtheid optellen */
+    renderShadow(renderer, center, half) {
+      const c = this.shCam, sd = B.U.uSunDir.value;
+      c.left = -half; c.right = half; c.top = half; c.bottom = -half; c.updateProjectionMatrix();
+      c.position.copy(center).addScaledVector(sd, 3000); c.lookAt(center); c.updateMatrixWorld();
+      // deeltjes moeten naar de zoncamera kijken: zelfde buffers, andere camera
+      renderer.setRenderTarget(this.shRT); renderer.setClearColor(0x000000, 1); renderer.clear();
+      renderer.render(this.shScene, c);
+      const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+      B.U.uSmokeMat.value.copy(bias).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+      B.U.uSmokeOn.value = 1;
     },
 
     /* sterkste mondingsflits dichtbij de camera, voor een lamp en cameraschok */

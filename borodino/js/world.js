@@ -465,7 +465,7 @@
       if (Math.hypot(x - RX, z - RZ) < 200 || Math.hypot(x, z) < 120) continue;
       const nb = B.noise2(x / 300, z / 300);
       const kind = riverTrees > 0.2 ? 'oak' : nb > 0.25 ? 'pine' : nb < -0.3 ? 'birch' : 'oak';
-      const hi = fd < 380 ? 2 : fd < 1300 ? 1 : 0;
+      const hi = fd < (q.treeNear || 380) ? 2 : fd < (q.treeMid || 1300) ? 1 : 0;
       if (hi === 0 && rng() < 0.4) continue;
       const tile = Math.floor((x + 6000) / 2500) * 10 + Math.floor((z + 6000) / 2500);
       const key = kind + '|' + tile + '|' + hi;

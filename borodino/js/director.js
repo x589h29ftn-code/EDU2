@@ -6,15 +6,19 @@
   const params = new URLSearchParams(location.search);
   B.log = (m) => { console.log('[borodino] ' + m); };
 
-  const QUALITY = {
-    hoog: { pr: Math.min(window.devicePixelRatio || 1, 1.5), shadow: 4096, grass: 70000, trees: 12, msaa: true, dof: true, terr: 1 },
-    normaal: { pr: 1, shadow: 2048, grass: 38000, trees: 15, msaa: true, dof: true, terr: 1.25 },
-    licht: { pr: 0.75, shadow: 1024, grass: 14000, trees: 20, msaa: false, dof: false, terr: 1.8 }
+  const dpr = window.devicePixelRatio || 1;
+  const QUALITY = B.QUALITY = {
+    hoog: { pr: Math.min(dpr, 1.5), shadow: 4096, grass: 70000, trees: 12, msaa: true, dof: true, dofN: 28, terr: 1, ao: 12, cs: 12, shaft: 16, mb: true, fx: 1, maxP: 14000, smokeShadow: 256 },
+    normaal: { pr: 1, shadow: 2048, grass: 38000, trees: 15, msaa: false, dof: true, dofN: 22, terr: 1.25, ao: 8, cs: 8, shaft: 12, mb: true, fx: 0.85, maxP: 11000, smokeShadow: 256 },
+    mobiel: { pr: Math.min(dpr, 2) * 0.55, shadow: 1024, grass: 9000, trees: 22, treeNear: 220, treeMid: 900, msaa: false, dof: true, dofN: 14, terr: 2.0, ao: 6, cs: 6, shaft: 8, mb: true, fx: 0.55, maxP: 7000, smokeShadow: 128, minScale: 0.55 },
+    licht: { pr: 0.75, shadow: 1024, grass: 14000, trees: 20, msaa: false, dof: false, terr: 1.8, ao: 0, cs: 0, shaft: 0, mb: false, fx: 0.7, maxP: 9000, smokeShadow: 128 }
   };
+  B.isMobile = (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820) || /iPhone|iPad|Android/i.test(navigator.userAgent);
 
   const DUR = 84;
   let renderer, scene, smokeScene, camera, post, sun, hemi, flashLight, envGen, envScene;
-  let t = 0, playing = false, started = false, lastFrame = 0, hideUI = false;
+  let t = 0, playing = false, started = false, lastFrame = 0, hideUI = false, Q = null;
+  let perfAcc = 0, perfN = 0, perfLast = 0;
 
   /* ---------- shots ---------- */
   function spline(pts, u) {
@@ -166,7 +170,9 @@
     const u = (tt - shot.start) / (shot.end - shot.start);
     const c = shot.cam(u, tt);
     camera.position.copy(c.pos);
-    camera.fov = c.fov || 40;
+    // houd de horizontale beeldhoek gelijk aan die van een 16:9-beeld, ook staand op een telefoon
+    const af = (1 / camera.aspect) * (16 / 9);
+    camera.fov = 2 * Math.atan(Math.tan((c.fov || 40) * Math.PI / 360) * af) * 180 / Math.PI;
     camera.updateProjectionMatrix();
     camera.lookAt(c.look);
     if (params.get('cam')) { const v = params.get('cam').split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); if (v[6]) { camera.fov = v[6]; camera.updateProjectionMatrix(); } }
@@ -178,6 +184,7 @@
     B.People.pierreAnim.array[1] = 0.82;
 
     if (shot !== lastShot) {
+      if (post) post.reset = true;
       for (const k in B.World.grass) B.World.grass[k].visible = shot.grass.includes(k);
       updateShadow(shot.shadow[0], shot.shadow[1]);
       if (envGen) refreshEnv();
@@ -187,6 +194,8 @@
 
     B.People.update(tt);
     B.FX.update(tt, camera, mist);
+    B.FX.renderShadow(renderer, shot.shadow[0], B.clamp(shot.shadow[1] * 2.5, 160, 900));
+    B.frameInfo = { sun, dt, shaftDens: lerp(0.0022, 0.006, mist) + 0.0025 * S(26, 60, tt) };
 
     // mondingsvuur verlicht de omgeving en schudt de camera
     const nf = B.FX.nearFlash(tt, camera.position);
@@ -251,15 +260,32 @@
       t += dt;
       if (t >= DUR) { t = DUR; playing = false; document.getElementById('einde').style.display = 'flex'; B.Audio.stopMusic && B.Audio.on && B.Audio.stopMusic(); }
     }
-    update(t, dt);
-    post.render(scene, smokeScene, camera, B.FX.mat);
+    if (!B.renderOff) {
+      update(t, playing ? dt : 0);
+      post.render(scene, smokeScene, camera, B.FX.mat, B.frameInfo);
+    }
     if (B.Audio.on) B.Audio.update(t, camera, playing);
+    // dynamische resolutie: houd ongeveer 30 beelden per seconde aan
+    if (playing && dt > 0 && document.visibilityState === 'visible') {
+      perfAcc += dt; perfN++;
+      if (now - perfLast > 1500 && perfN > 20) {
+        const avg = perfAcc / perfN * 1000;
+        let sc = post.scale;
+        if (avg > 40 && sc > (Q.minScale || 0.6)) sc = Math.max(Q.minScale || 0.6, sc - 0.1);
+        else if (avg < 24 && sc < 1) sc = Math.min(1, sc + 0.1);
+        if (sc !== post.scale) { post.setScale(sc); resize(); }
+        perfAcc = 0; perfN = 0; perfLast = now;
+      }
+    }
+    if (B.onFrame) B.onFrame(t, playing, DUR);
   }
 
   B.init = function (qName) {
-    const q = QUALITY[qName] || QUALITY.hoog;
+    const q = Q = B.Q = QUALITY[qName] || QUALITY.hoog;
     const canvas = document.getElementById('beeld');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('t') });
+    if (!renderer.capabilities.isWebGL2) throw new Error('deze browser ondersteunt geen WebGL 2');
+    B.hdrType = (renderer.extensions.get('EXT_color_buffer_float') || renderer.extensions.get('EXT_color_buffer_half_float')) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     renderer.setPixelRatio(q.pr);
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.outputEncoding = THREE.LinearEncoding;
@@ -302,8 +328,11 @@
     playing = !playing;
     if (B.Audio.on) { if (playing) { B.Audio.ctx.resume(); B.Audio.startMusic(t); } else B.Audio.stopMusic(); }
   };
+  B.seekTo = function (abs) { B.seek(abs - t); };
+  B.isPlaying = () => playing;
   B.seek = function (dt) {
     t = B.clamp(t + dt, 0, DUR - 0.01);
+    if (post) post.reset = true;
     document.getElementById('einde').style.display = 'none';
     if (B.Audio.on && playing) B.Audio.startMusic(t);
   };
@@ -313,9 +342,13 @@
   B.start = function () {
     requestAnimationFrame((n) => { lastFrame = n; frame(n); });
   };
+  /* testmodus: een paar beelden voor het gekozen moment renderen, zodat TAA en
+   * bewegingsonscherpte er net zo uitzien als tijdens het afspelen */
   B.renderAt = function (tt) {
-    t = tt; update(t, 0);
-    post.render(scene, smokeScene, camera, B.FX.mat);
+    for (let i = 10; i >= 0; i--) {
+      t = tt - i / 60; update(t, 1 / 60);
+      post.render(scene, smokeScene, camera, B.FX.mat, B.frameInfo);
+    }
   };
   B.getT = () => t;
   B.params = params;

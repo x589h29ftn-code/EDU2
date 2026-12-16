@@ -2,34 +2,73 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>Borodino, 1812 — openingsscène</title>
-<meta name="claude:search" content="Een filmische openingsscène van anderhalve minuut in realtime 3D over de slag bij Borodino in 1812, naar Oorlog en vrede van Tolstoj. Je drukt op afspelen en kijkt: nevel bij zonsopgang, een man met een witte hoed op een heuvel, een marcherende colonne, kanonnen in de kruitdamp. Breedbeeld, gedempte filmkleuren, met gesynthetiseerd geluid; spoelen kan met de pijltjestoetsen.">
+<meta name="claude:search" content="Een filmische openingsscène van anderhalve minuut in realtime 3D over de slag bij Borodino in 1812, naar Oorlog en vrede van Tolstoj. Je drukt op afspelen en kijkt: nevel bij zonsopgang, een man met een witte hoed op een heuvel, een marcherende colonne, kanonnen in de kruitdamp. Breedbeeld, gedempte filmkleuren, gesynthetiseerd geluid; werkt ook op een telefoon, met een tijdbalk en dubbeltikken om te spoelen.">
 <style>
-  *{box-sizing:border-box}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#e9e4d8;
-    font-family:Georgia,"Times New Roman",serif}
-  canvas#beeld{display:block;width:100%;height:100%}
+    font-family:Georgia,"Times New Roman",serif;overscroll-behavior:none;touch-action:manipulation}
+  canvas#beeld{display:block;width:100%;height:100%;touch-action:none}
   #start,#einde{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-    background:radial-gradient(ellipse at 50% 60%,#1d1a16 0%,#000 75%);z-index:20;flex-direction:column;text-align:center}
+    background:radial-gradient(ellipse at 50% 60%,#1d1a16 0%,#000 75%);z-index:20;flex-direction:column;text-align:center;
+    padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
   #einde{background:transparent;display:none;justify-content:flex-end;padding-bottom:16vh}
-  h1{font-weight:400;font-size:clamp(40px,7vw,86px);letter-spacing:.12em;margin:0;text-transform:uppercase}
-  .sub{font-style:italic;color:#b8ad98;margin:10px 0 34px;font-size:clamp(15px,1.6vw,20px)}
+  h1{font-weight:400;font-size:clamp(36px,7vw,86px);letter-spacing:.12em;margin:0;text-transform:uppercase}
+  .sub{font-style:italic;color:#b8ad98;margin:10px 0 clamp(18px,4vh,34px);font-size:clamp(15px,1.6vw,20px);max-width:34em}
   .knop{background:none;border:1px solid #b8ad98;color:#e9e4d8;font:inherit;font-size:18px;letter-spacing:.2em;
-    text-transform:uppercase;padding:14px 44px;cursor:pointer;transition:background .2s}
-  .knop:hover{background:rgba(233,228,216,.12)}
+    text-transform:uppercase;padding:14px 44px;min-height:48px;cursor:pointer;transition:background .2s}
+  .knop:hover,.knop:active{background:rgba(233,228,216,.12)}
   .knop:disabled{opacity:.4;cursor:wait}
-  .kwal{margin-top:22px;font-size:14px;color:#8f8676}
-  .kwal select{background:#111;color:#e9e4d8;border:1px solid #555;font:inherit;padding:3px 6px}
-  .uitleg{margin-top:28px;font-size:13px;color:#7d7566;line-height:1.7}
-  #titel{position:fixed;left:0;right:0;bottom:17vh;text-align:center;z-index:10;pointer-events:none;
-    font-size:clamp(16px,1.9vw,26px);font-style:italic;text-shadow:0 1px 8px rgba(0,0,0,.9);padding:0 10vw}
-  #titel .groot{font-style:normal;font-size:clamp(40px,6vw,80px);letter-spacing:.14em;text-transform:uppercase}
-  #titel .klein{font-size:clamp(14px,1.4vw,20px);color:#c9bfa9;margin-top:6px;letter-spacing:.06em}
-  #tijd{position:fixed;right:14px;top:10px;font:12px/1 Consolas,monospace;color:#6f6a60;z-index:11}
-  #hulp{position:fixed;left:14px;top:10px;font:12px/1.4 Consolas,monospace;color:#6f6a60;z-index:11}
-  .verborgen #tijd,.verborgen #hulp{display:none}
+  .knop:focus-visible,#bediening button:focus-visible{outline:2px solid #e9e4d8;outline-offset:3px}
+  .kwal{margin-top:clamp(12px,3vh,22px);font-size:15px;color:#8f8676}
+  .kwal select{background:#111;color:#e9e4d8;border:1px solid #555;font:inherit;font-size:16px;padding:6px 8px;min-height:40px}
+  .uitleg{margin-top:clamp(14px,3vh,28px);font-size:13px;color:#7d7566;line-height:1.7;max-width:36em}
+  #titel{position:fixed;left:0;right:0;bottom:calc(17vh + env(safe-area-inset-bottom));text-align:center;z-index:10;pointer-events:none;
+    font-size:clamp(15px,1.9vw,26px);font-style:italic;text-shadow:0 1px 8px rgba(0,0,0,.9);padding:0 max(6vw,env(safe-area-inset-left))}
+  #titel .groot{font-style:normal;font-size:clamp(34px,6vw,80px);letter-spacing:.14em;text-transform:uppercase}
+  #titel .klein{font-size:clamp(13px,1.4vw,20px);color:#c9bfa9;margin-top:6px;letter-spacing:.06em}
+  #tijd{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));font:12px/1 Consolas,monospace;color:#6f6a60;z-index:11}
+  #hulp{position:fixed;left:max(14px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));font:12px/1.4 Consolas,monospace;color:#6f6a60;z-index:11}
+  .verborgen #tijd,.verborgen #hulp,.aanraak #hulp,.aanraak #tijd{display:none}
   #laden{margin-top:18px;font-size:14px;color:#8f8676;min-height:1.4em}
+
+  /* bediening onderin: verschijnt bij tikken of bewegen */
+  #bediening{position:fixed;left:0;right:0;bottom:0;z-index:15;display:none;
+    padding:28px max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+    background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .3s}
+  #bediening.weg{opacity:0;pointer-events:none}
+  #balk{position:relative;height:28px;cursor:pointer;touch-action:none}
+  #balk::before{content:"";position:absolute;left:0;right:0;top:12px;height:4px;background:rgba(233,228,216,.25);border-radius:2px}
+  #voortgang{position:absolute;left:0;top:12px;height:4px;width:0;background:#e9e4d8;border-radius:2px}
+  #knopje{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#e9e4d8}
+  .rij{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  #bediening button{background:none;border:0;color:#e9e4d8;width:48px;height:48px;display:inline-flex;align-items:center;justify-content:center;
+    cursor:pointer;border-radius:50%;padding:0}
+  #bediening button:active{background:rgba(233,228,216,.15)}
+  #bediening svg{width:26px;height:26px;fill:currentColor}
+  #klok{font:14px/1 Consolas,monospace;color:#c9bfa9;margin-left:6px}
+  .duw{margin-left:auto}
+  #sprong{position:fixed;top:50%;transform:translateY(-50%);z-index:14;font:600 18px/1 Georgia,serif;color:#e9e4d8;
+    background:rgba(0,0,0,.45);border-radius:40px;padding:14px 20px;pointer-events:none;opacity:0;transition:opacity .25s}
+  #draai{position:fixed;left:50%;top:max(18px,env(safe-area-inset-top));transform:translateX(-50%);z-index:16;display:none;
+    background:rgba(20,18,15,.88);border:1px solid #5a5347;color:#e9e4d8;font-size:15px;padding:10px 14px 10px 16px;border-radius:24px;
+    align-items:center;gap:10px;white-space:nowrap}
+  #draai button{background:none;border:0;color:#b8ad98;font-size:22px;width:36px;height:36px;cursor:pointer}
+  #start{overflow-y:auto}
+  .rij{flex-wrap:nowrap}
+  @media (max-width:430px){ #bediening button{width:42px;height:44px} #klok{font-size:12px;margin-left:2px} .rij{gap:2px} }
+  @media (max-height:500px){
+    #start{justify-content:flex-start;padding-top:max(14px,env(safe-area-inset-top))}
+    h1{font-size:clamp(30px,9vh,48px)} .sub{margin:4px 0 12px;font-size:14px}
+    .knop{padding:10px 34px} #laden{margin-top:6px;min-height:0} .kwal{margin-top:8px}
+    .uitleg{margin-top:10px;font-size:12px;line-height:1.5} .uitleg .lang{display:none}
+  }
+  @media (prefers-reduced-motion: reduce){#bediening,#sprong{transition:none}}
 </style>
 </head>
 <body>
@@ -37,6 +76,20 @@
 <div id="titel"></div>
 <div id="tijd"></div>
 <div id="hulp">spatie pauze &middot; &larr;/&rarr; spoelen &middot; F volledig scherm &middot; M geluid &middot; H verberg</div>
+<div id="sprong"></div>
+<div id="draai"><span>Draai je telefoon voor breedbeeld</span><button id="draaiWeg" aria-label="Sluiten">&times;</button></div>
+
+<div id="bediening" class="weg">
+  <div id="balk" role="slider" aria-label="Tijd" aria-valuemin="0" aria-valuemax="84" tabindex="0"><div id="voortgang"></div><div id="knopje"></div></div>
+  <div class="rij">
+    <button id="kTerug" aria-label="5 seconden terug"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg></button>
+    <button id="kSpeel" aria-label="Pauze"><svg viewBox="0 0 24 24" id="iSpeel"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button id="kVooruit" aria-label="5 seconden vooruit"><svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></svg></button>
+    <span id="klok">0:00 / 1:24</span>
+    <button id="kGeluid" class="duw" aria-label="Geluid uit"><svg viewBox="0 0 24 24" id="iGeluid"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg></button>
+    <button id="kScherm" aria-label="Volledig scherm"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg></button>
+  </div>
+</div>
 
 <div id="start">
   <h1>Borodino</h1>
@@ -47,11 +100,13 @@
     <select id="kwaliteit">
       <option value="hoog">hoog</option>
       <option value="normaal">normaal</option>
-      <option value="licht">licht (oudere laptop)</option>
+      <option value="mobiel">mobiel (telefoon, tablet)</option>
+      <option value="licht">licht (oudere computer)</option>
     </select>
   </div>
   <div class="uitleg">Met geluid (koptelefoon aanbevolen) &middot; ongeveer anderhalve minuut<br>
-    Alles &mdash; landschap, soldaten, rook, muziek &mdash; wordt live berekend; er worden geen beelden of video&rsquo;s geladen.</div>
+    Tik tijdens het afspelen op het beeld voor de bediening; dubbeltik links of rechts om te spoelen.<br>
+    <span class="lang">Alles &mdash; landschap, soldaten, rook, muziek &mdash; wordt live berekend; er worden geen beelden of video&rsquo;s geladen.</span></div>
 </div>
 <div id="einde"><button class="knop" onclick="B.restart()">Opnieuw afspelen</button></div>
 
@@ -63,51 +118,134 @@
 <script src="js/audio.js"></script>
 <script src="js/director.js"></script>
 <script>
-(function(){
+{
+  const $ = (i) => document.getElementById(i);
   const p = B.params;
-  const kwal = document.getElementById('kwaliteit');
+  const kwal = $('kwaliteit');
+  const touch = B.isMobile || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  if (touch) document.body.classList.add('aanraak');
   let saved = null; try { saved = localStorage.getItem('borodino-kwaliteit'); } catch (e) {}
-  if (p.get('q')) kwal.value = p.get('q'); else if (saved) kwal.value = saved;
-  let built = false;
-  function build(){
-    built = true;
-    B.init(kwal.value);
-    B.start();
-  }
+  if (p.get('q')) kwal.value = p.get('q'); else if (saved) kwal.value = saved; else if (B.isMobile) kwal.value = 'mobiel';
+
   // testmodus: ?t=30 toont direct één beeld op dat moment
   if (p.has('t')) {
-    document.getElementById('start').style.display = 'none';
-    document.getElementById('hulp').style.display = 'none';
-    setTimeout(function(){
-      B.init(kwal.value);
-      B.renderAt(parseFloat(p.get('t')));
-      window.__klaar = true;
-    }, 10);
-    return;
+    $('start').style.display = 'none'; $('hulp').style.display = 'none';
+    setTimeout(() => { B.init(kwal.value); B.renderAt(parseFloat(p.get('t'))); window.__klaar = true; }, 10);
+  } else {
+    setTimeout(() => {
+      try { B.init(kwal.value); B.start(); $('speel').disabled = false; $('laden').textContent = ''; }
+      catch (e) { $('laden').textContent = 'Dit lukt helaas niet op dit apparaat: ' + e.message; console.error(e); }
+    }, 50);
   }
-  setTimeout(function(){
-    try { build(); document.getElementById('speel').disabled = false; document.getElementById('laden').textContent = ''; }
-    catch(e){ document.getElementById('laden').textContent = 'Er ging iets mis: ' + e.message; throw e; }
-  }, 50);
-  kwal.addEventListener('change', function(){
-    try { localStorage.setItem('borodino-kwaliteit', kwal.value); } catch (e) {}
-    location.reload();
+  kwal.addEventListener('change', () => { try { localStorage.setItem('borodino-kwaliteit', kwal.value); } catch (e) {} location.reload(); });
+
+  /* scherm wakker houden tijdens het afspelen */
+  let lock = null;
+  const wake = async () => { try { if (navigator.wakeLock && B.isPlaying() && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) {} };
+  const sleep = () => { try { if (lock) lock.release(); } catch (e) {} lock = null; };
+
+  /* bediening */
+  const bed = $('bediening'); let hideTimer = null;
+  const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  function showControls(keep) {
+    bed.style.display = 'block'; requestAnimationFrame(() => bed.classList.remove('weg'));
+    clearTimeout(hideTimer);
+    if (!keep) hideTimer = setTimeout(() => { if (B.isPlaying()) bed.classList.add('weg'); }, 3000);
+  }
+  const hideControls = () => { clearTimeout(hideTimer); bed.classList.add('weg'); };
+  const controlsShown = () => bed.style.display === 'block' && !bed.classList.contains('weg');
+  function setPlayIcon() {
+    const pl = B.isPlaying();
+    $('iSpeel').innerHTML = pl ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+    $('kSpeel').setAttribute('aria-label', pl ? 'Pauze' : 'Afspelen');
+    pl ? wake() : sleep();
+  }
+  function setSoundIcon() {
+    $('iGeluid').innerHTML = B.muted ? '<path d="M4 9v6h4l5 4V5L8 9H4zm15.6 3 2.1-2.1-1.4-1.4-2.1 2.1-2.1-2.1-1.4 1.4 2.1 2.1-2.1 2.1 1.4 1.4 2.1-2.1 2.1 2.1 1.4-1.4z"/>'
+      : '<path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/>';
+    $('kGeluid').setAttribute('aria-label', B.muted ? 'Geluid aan' : 'Geluid uit');
+  }
+  const toggle = () => { B.togglePause(); setPlayIcon(); showControls(!B.isPlaying()); };
+  const toggleMute = () => { B.muted = !B.muted; B.Audio.setMuted(B.muted); setSoundIcon(); };
+  function toggleFull() {
+    try {
+      if (!document.fullscreenElement) {
+        const r = document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        if (r && r.then) r.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
+      } else { const r = document.exitFullscreen(); if (r && r.catch) r.catch(() => {}); }
+    } catch (e) {}
+  }
+  if (!document.fullscreenEnabled) $('kScherm').style.display = 'none';
+
+  $('kSpeel').addEventListener('click', toggle);
+  $('kTerug').addEventListener('click', () => { B.seek(-5); showControls(); });
+  $('kVooruit').addEventListener('click', () => { B.seek(5); showControls(); });
+  $('kGeluid').addEventListener('click', () => { toggleMute(); showControls(); });
+  $('kScherm').addEventListener('click', () => { toggleFull(); showControls(); });
+
+  // tijdbalk: tikken of slepen
+  const balk = $('balk');
+  const seekFromEvent = (e) => { const r = balk.getBoundingClientRect(); B.seekTo(B.clamp((e.clientX - r.left) / r.width, 0, 1) * 84); };
+  balk.addEventListener('pointerdown', (e) => { balk.setPointerCapture(e.pointerId); seekFromEvent(e); showControls(true); });
+  balk.addEventListener('pointermove', (e) => { if (balk.hasPointerCapture(e.pointerId)) seekFromEvent(e); });
+  balk.addEventListener('pointerup', () => showControls());
+  balk.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.stopPropagation(); B.seek(e.key === 'ArrowRight' ? 5 : -5); } });
+
+  let wasPlaying = null;
+  B.onFrame = (tt, playing, dur) => {
+    if (playing !== wasPlaying) { wasPlaying = playing; if ($('start').style.display === 'none') { setPlayIcon(); if (!playing) showControls(true); else showControls(); } }
+    const f = tt / dur * 100;
+    $('voortgang').style.width = f + '%'; $('knopje').style.left = f + '%';
+    $('klok').textContent = fmt(tt) + ' / ' + fmt(dur);
+    balk.setAttribute('aria-valuenow', Math.round(tt));
+    if (!playing && tt >= dur - 0.01) sleep();
+  };
+
+  // tikken op het beeld: bediening tonen/verbergen; dubbeltik links/rechts spoelt
+  const canvas = $('beeld'); let lastTap = 0, tapTimer = null;
+  const flash = (txt, left) => { const s = $('sprong'); s.textContent = txt; s.style.left = left ? '12%' : 'auto'; s.style.right = left ? 'auto' : '12%'; s.style.opacity = 1; setTimeout(() => s.style.opacity = 0, 450); };
+  canvas.addEventListener('pointerup', (e) => {
+    if ($('start').style.display !== 'none') return;
+    const now = performance.now(); const x = e.clientX / window.innerWidth;
+    if (now - lastTap < 300 && (x < 0.35 || x > 0.65)) {
+      clearTimeout(tapTimer); lastTap = 0;
+      if (x < 0.35) { B.seek(-5); flash('« 5 s', true); } else { B.seek(5); flash('5 s »', false); }
+      return;
+    }
+    lastTap = now;
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => { if (e.pointerType === 'mouse') toggle(); else (controlsShown() ? hideControls() : showControls()); }, e.pointerType === 'mouse' ? 0 : 260);
   });
-  document.getElementById('speel').addEventListener('click', function(){
-    try { B.Audio.init(); } catch(e) { console.warn(e); }
-    document.getElementById('start').style.display = 'none';
-    B.play();
+  window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && $('start').style.display === 'none') showControls(); });
+
+  // draai-hint in staande stand
+  let draaiWeg = false;
+  const checkOrientation = () => { $('draai').style.display = (touch && !draaiWeg && window.innerHeight > window.innerWidth && $('start').style.display === 'none') ? 'flex' : 'none'; };
+  $('draaiWeg').addEventListener('click', () => { draaiWeg = true; checkOrientation(); });
+  window.addEventListener('resize', checkOrientation);
+
+  // pauzeren als de pagina naar de achtergrond gaat
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && B.isPlaying && B.isPlaying()) { B.togglePause(); setPlayIcon(); showControls(true); }
+    else if (document.visibilityState === 'visible') wake();
   });
-  window.addEventListener('keydown', function(e){
-    if (document.getElementById('start').style.display !== 'none') return;
-    if (e.code === 'Space') { e.preventDefault(); B.togglePause(); }
-    else if (e.code === 'ArrowRight') B.seek(5);
-    else if (e.code === 'ArrowLeft') B.seek(-5);
-    else if (e.code === 'KeyF') { try { const p2 = !document.fullscreenElement ? document.documentElement.requestFullscreen() : document.exitFullscreen(); if (p2 && p2.catch) p2.catch(function(){}); } catch (err) {} }
+
+  $('speel').addEventListener('click', () => {
+    try { B.Audio.init(); } catch (e) { console.warn(e); }
+    $('start').style.display = 'none';
+    B.play(); setPlayIcon(); setSoundIcon(); checkOrientation();
+    showControls();
+  });
+  window.addEventListener('keydown', (e) => {
+    if ($('start').style.display !== 'none') return;
+    if (e.code === 'Space') { e.preventDefault(); toggle(); }
+    else if (e.code === 'ArrowRight') { B.seek(5); showControls(); }
+    else if (e.code === 'ArrowLeft') { B.seek(-5); showControls(); }
+    else if (e.code === 'KeyF') toggleFull();
     else if (e.code === 'KeyH') document.body.classList.toggle('verborgen');
-    else if (e.code === 'KeyM') { B.muted = !B.muted; B.Audio.setMuted(B.muted); }
+    else if (e.code === 'KeyM') toggleMute();
   });
-})();
+}
 </script>
 </body>
 </html>

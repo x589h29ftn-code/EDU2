@@ -21,6 +21,22 @@ geen foto's, modellen, video's of geluidsbestanden geladen.
 
 Er is geen installatie of internet nodig; Three.js zit in `lib/`.
 
+### Op een telefoon of tablet
+
+De scène werkt ook in de browser van een telefoon of tablet (Safari op iOS 15 of
+nieuwer, Chrome op Android). Daarvoor is een browser met WebGL 2 nodig.
+
+- Op een telefoon kiest de pagina zelf de kwaliteit **mobiel**.
+- Houd de telefoon liggend voor breedbeeld. Staand blijft het hele beeld zichtbaar
+  als een smalle filmband.
+- Tik op het beeld om de bediening te tonen: pauze, 5 seconden terug of vooruit,
+  een tijdbalk om te verschuiven, geluid en volledig scherm (op de iPhone kan Safari
+  geen volledig scherm, dan ontbreekt die knop).
+- Dubbeltik links of rechts op het beeld om 5 seconden terug of vooruit te gaan.
+- Het scherm blijft aan tijdens het afspelen. Ga je naar een andere app, dan pauzeert de scène.
+- Loopt het niet vloeiend, dan verlaagt de pagina zelf de resolutie tot het weer
+  ongeveer 30 beelden per seconde haalt.
+
 | Toets | Actie |
 |---|---|
 | Spatie | pauze / verder |
@@ -48,10 +64,25 @@ Er is geen installatie of internet nodig; Three.js zit in `lib/`.
   een laagstaande zon met zachte schaduwen, omgevingslicht uit de hemel en hoogtenevel die
   dezelfde hemelkleur gebruikt, zodat de horizon naadloos overloopt. De ochtendnevel trekt
   in de loop van de scène op.
-- **Nabewerking**: HDR-beeld met multisampling, bloei, scherptediepte (scherpstellen op Pierre
-  en dan op de verte), ACES-tonemapping, kleurgradatie, vignet, filmkorrel en breedbeeld (2,39 : 1).
+- **Nabewerking**, in deze volgorde:
+  - **AO en contactschaduwen**: donkere randen waar dingen elkaar raken en korte, scherpe
+    schaduwen onder voeten en wielen, berekend uit de dieptebuffer. Daardoor staan soldaten,
+    kanonnen en schanskorven op de grond in plaats van erboven te zweven.
+  - **Lichtbundels**: per beeldpunt een paar stappen door de nevel naar de zon, getoetst
+    tegen de zonneschaduw (bomen, schans) en tegen de rook.
+  - **TAA**: elke frame schuift de camera een fractie van een pixel op. Het beeld wordt over
+    de tijd gemiddeld en teruggeprojecteerd, begrensd tot de buren. Randen en gras flikkeren
+    daardoor niet meer.
+  - **Bewegingsonscherpte** uit de camerabeweging, als bij een filmsluiter van 180°.
+  - Daarna bloei, scherptediepte (scherpstellen op Pierre en dan op de verte),
+    ACES-tonemapping, kleurgradatie, vignet, filmkorrel en breedbeeld (2,39 : 1).
 - **Rook**: ruim tienduizend deeltjes met zelfschaduw en tegenlicht-verstrooiing, die zacht
   overgaan in de grond. Elke baan is een functie van de tijd, daardoor kun je vrij spoelen.
+  De rook wordt ook vanuit de zon in een dichtheidskaart getekend. Zo werpt de kruitdamp
+  schaduw op de grond, de soldaten en zichzelf, en valt het zonlicht in vlekken door de rook.
+- **Kwaliteit**: *hoog*, *normaal*, *mobiel* en *licht* verschillen in resolutie, schaduwkaart,
+  aantal bomen, grassprieten en rookdeeltjes, en in het aantal stappen voor AO, contactschaduw,
+  lichtbundels en scherptediepte. *Licht* zet de duurste effecten uit.
 - **Landschap** (`js/world.js`): terrein van 14 × 14 km rond de echte plattegrond (Gorki, de
   Kolotsja, Borodino, de Rajevski-schans als lunet met borstwering, schanskorven en gracht),
   tienduizenden bomen in drie detailniveaus, gras dat meebeweegt in de wind, en houten izba's.
