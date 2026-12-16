@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Borodino, 1812 — openingsscène</title>
+<meta name="claude:search" content="Een filmische openingsscène van anderhalve minuut in realtime 3D over de slag bij Borodino in 1812, naar Oorlog en vrede van Tolstoj. Je drukt op afspelen en kijkt: nevel bij zonsopgang, een man met een witte hoed op een heuvel, een marcherende colonne, kanonnen in de kruitdamp. Breedbeeld, gedempte filmkleuren, met gesynthetiseerd geluid; spoelen kan met de pijltjestoetsen.">
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#e9e4d8;
@@ -65,7 +66,7 @@
 (function(){
   const p = B.params;
   const kwal = document.getElementById('kwaliteit');
-  const saved = localStorage.getItem('borodino-kwaliteit');
+  let saved = null; try { saved = localStorage.getItem('borodino-kwaliteit'); } catch (e) {}
   if (p.get('q')) kwal.value = p.get('q'); else if (saved) kwal.value = saved;
   let built = false;
   function build(){
@@ -89,7 +90,7 @@
     catch(e){ document.getElementById('laden').textContent = 'Er ging iets mis: ' + e.message; throw e; }
   }, 50);
   kwal.addEventListener('change', function(){
-    localStorage.setItem('borodino-kwaliteit', kwal.value);
+    try { localStorage.setItem('borodino-kwaliteit', kwal.value); } catch (e) {}
     location.reload();
   });
   document.getElementById('speel').addEventListener('click', function(){
@@ -102,7 +103,7 @@
     if (e.code === 'Space') { e.preventDefault(); B.togglePause(); }
     else if (e.code === 'ArrowRight') B.seek(5);
     else if (e.code === 'ArrowLeft') B.seek(-5);
-    else if (e.code === 'KeyF') { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); }
+    else if (e.code === 'KeyF') { try { const p2 = !document.fullscreenElement ? document.documentElement.requestFullscreen() : document.exitFullscreen(); if (p2 && p2.catch) p2.catch(function(){}); } catch (err) {} }
     else if (e.code === 'KeyH') document.body.classList.toggle('verborgen');
     else if (e.code === 'KeyM') { B.muted = !B.muted; B.Audio.setMuted(B.muted); }
   });
