@@ -193,6 +193,198 @@
     return P.geometry();
   }
 
+  /* ---- paarden met ruiters: benen met knie/hak, galop of stap in de vertex-shader ---- */
+  const HORSE_PARS = /* glsl */`
+    uniform float uTime;
+    attribute float aPart; attribute float aIsCoat; attribute vec3 aCoat; attribute vec4 aAnim;
+    vec3 rotX(vec3 p, float a){ float c=cos(a), s=sin(a); return vec3(p.x, c*p.y - s*p.z, s*p.y + c*p.z); }
+    vec3 animH(vec3 p, bool isDir){
+      float ph = uTime*6.2831*aAnim.y + aAnim.x;
+      vec3 o = isDir ? vec3(0.0) : vec3(1.0);
+      bool gallop = aAnim.w > 0.5;
+      if(aPart > 4.5 && aPart < 8.5){
+        float id = aPart - 5.0;
+        float off = gallop ? (id < 0.5 ? 0.0 : id < 1.5 ? 0.14 : id < 2.5 ? 0.55 : 0.68)
+                           : (id < 0.5 ? 0.0 : id < 1.5 ? 0.5 : id < 2.5 ? 0.75 : 0.25);
+        float a = ph + off*6.2831;
+        bool front = id < 1.5;
+        float swing = sin(a) * (gallop ? 0.62 : 0.3) * aAnim.z;
+        float bend = max(0.0, cos(a)) * (front ? 1.1 : -0.8) * aAnim.z * (gallop ? 1.0 : 0.55);
+        float pz = front ? 0.6 : -0.62;
+        if(position.y < 0.62){ vec3 kv = vec3(0.0, 0.62, pz) * o; p = rotX(p - kv, bend) + kv; }
+        vec3 hv = vec3(0.0, front ? 1.12 : 1.18, pz) * o; p = rotX(p - hv, -swing) + hv;
+      }
+      float pitch = gallop ? sin(ph + 1.2) * 0.07 * aAnim.z : sin(ph*2.0) * 0.01;
+      vec3 cv = vec3(0.0, 1.2, 0.0) * o; p = rotX(p - cv, pitch) + cv;
+      // hoofd en hals knikken mee
+      if(aPart > 8.5){ vec3 nv = vec3(0.0, 1.45, 0.75) * o; p = rotX(p - nv, sin(ph + 2.2) * (gallop ? 0.12 : 0.05) * aAnim.z) + nv; }
+      return p;
+    }
+    float bobH(){ float ph = uTime*6.2831*aAnim.y + aAnim.x; return aAnim.w > 0.5 ? abs(sin(ph))*0.14*aAnim.z : abs(sin(ph*2.0))*0.02; }
+  `;
+  function horseMaterial() {
+    const m = B.std({ vertexColors: true, roughness: 0.62 }, 'horse', (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + HORSE_PARS)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(animH(vec3(normal), true));')
+        .replace('#include <begin_vertex>', 'vec3 transformed = animH(vec3(position), false); transformed.y += bobH();')
+        .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(vColor.rgb, aCoat, aIsCoat);');
+    });
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    depth.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, B.U);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + HORSE_PARS)
+        .replace('#include <begin_vertex>', 'vec3 transformed = animH(vec3(position), false); transformed.y += bobH();');
+    };
+    depth.customProgramCacheKey = () => 'horse-depth';
+    return { m, depth };
+  }
+  function horseGeo() {
+    const P = new B.Parts();
+    const C = '#ffffff', hoof = '#1c1814', dark = '#1a1410';
+    // romp: borst, buik, kruis
+    P.add(new THREE.SphereGeometry(1, 18, 12), C, B.M(0, 1.24, 0, 0, 0, 0, 0.36, 0.4, 0.82), 0, 1);
+    P.add(new THREE.SphereGeometry(1, 14, 10), C, B.M(0, 1.27, 0.58, 0, 0, 0, 0.33, 0.42, 0.36), 0, 1);
+    P.add(new THREE.SphereGeometry(1, 14, 10), C, B.M(0, 1.3, -0.6, 0, 0, 0, 0.37, 0.42, 0.4), 0, 1);
+    // hals, hoofd, oren, manen (deel 9: knikt mee)
+    P.add(new THREE.CylinderGeometry(0.15, 0.25, 0.85, 12), C, B.M(0, 1.66, 0.92, 0.62), 9, 1);
+    P.add(new THREE.CylinderGeometry(0.1, 0.15, 0.55, 10), C, B.M(0, 1.83, 1.33, 1.95), 9, 1);
+    P.add(new THREE.SphereGeometry(0.105, 10, 8), C, B.M(0, 1.66, 1.5, 0, 0, 0, 0.95, 0.9, 1.1), 9, 1);
+    P.add(new THREE.SphereGeometry(0.12, 10, 8), C, B.M(0, 1.98, 1.2, 0, 0, 0, 0.9, 0.95, 1.1), 9, 1);
+    for (const sx of [-1, 1]) {
+      P.add(new THREE.ConeGeometry(0.035, 0.13, 6), C, B.M(sx * 0.06, 2.1, 1.14, -0.2, 0, sx * -0.2), 9, 1);
+      P.add(new THREE.SphereGeometry(0.02, 6, 4), dark, B.M(sx * 0.085, 1.93, 1.3), 9);
+    }
+    P.add(new THREE.BoxGeometry(0.05, 0.16, 0.8), dark, B.M(0, 1.78, 0.86, 0.62), 9);
+    // staart
+    P.add(new THREE.CylinderGeometry(0.03, 0.09, 0.85, 8), dark, B.M(0, 0.98, -1.12, -0.32));
+    // benen: 5 linksvoor, 6 rechtsvoor, 7 linksachter, 8 rechtsachter
+    const legs = [[-0.17, 0.6, 5], [0.17, 0.6, 6], [-0.18, -0.62, 7], [0.18, -0.62, 8]];
+    for (const [x, z, part] of legs) {
+      const hind = z < 0;
+      P.add(new THREE.CylinderGeometry(hind ? 0.1 : 0.085, hind ? 0.075 : 0.065, 0.56, 9), C, B.M(x, 0.9, z + (hind ? -0.04 : 0), hind ? 0.18 : 0), part, 1);
+      P.add(new THREE.CylinderGeometry(0.045, 0.04, 0.5, 8), C, B.M(x, 0.37, z), part, 1);
+      P.add(new THREE.SphereGeometry(0.055, 8, 6), C, B.M(x, 0.13, z + 0.01), part, 1);
+      P.add(new THREE.CylinderGeometry(0.05, 0.062, 0.09, 9), hoof, B.M(x, 0.045, z + 0.02), part);
+    }
+    // zadeldek (blauw met gouden rand) en zadel
+    for (const sx of [-1, 1]) {
+      P.add(new THREE.BoxGeometry(0.03, 0.42, 0.95), '#1d2a52', B.M(sx * 0.37, 1.36, -0.1, 0, 0, sx * -0.12));
+      P.add(new THREE.BoxGeometry(0.035, 0.04, 0.97), '#b8943c', B.M(sx * 0.395, 1.16, -0.1, 0, 0, sx * -0.12));
+    }
+    P.add(new THREE.BoxGeometry(0.62, 0.06, 0.9), '#1d2a52', B.M(0, 1.63, -0.1));
+    P.add(new THREE.BoxGeometry(0.34, 0.1, 0.5), '#2a1d14', B.M(0, 1.69, -0.05));
+    // ruiter: donkere rok, witte rijbroek, hoge laarzen, steek met pluim
+    const coat = '#1c2638', skin = '#c09a80';
+    P.add(lathe([[0, 1.68], [0.18, 1.7], [0.19, 1.95], [0.21, 2.15], [0.18, 2.3], [0.08, 2.36], [0, 2.36]], 12), coat, B.M(0, 0, -0.05, -0.08));
+    P.add(new THREE.BoxGeometry(0.34, 0.4, 0.04), coat, B.M(0, 1.66, -0.28, -0.5)); // panden
+    for (const sx of [-1, 1]) {
+      P.add(new THREE.CylinderGeometry(0.085, 0.075, 0.48, 8), '#dcd6c8', B.M(sx * 0.2, 1.62, 0.14, 1.25)); // dij
+      P.add(new THREE.CylinderGeometry(0.07, 0.06, 0.52, 8), '#121010', B.M(sx * 0.27, 1.24, 0.3, -0.12)); // laars
+      P.add(new THREE.CylinderGeometry(0.055, 0.05, 0.5, 8), coat, B.M(sx * 0.21, 2.05, 0.12, -0.75, 0, sx * 0.1)); // arm naar de teugels
+      P.add(new THREE.SphereGeometry(0.075, 8, 6), '#b8943c', B.M(sx * 0.18, 2.29, -0.07, 0, 0, 0, 1, 0.45, 1)); // epaulet
+    }
+    P.add(new THREE.SphereGeometry(0.1, 10, 8), skin, B.M(0, 2.47, -0.02, 0, 0, 0, 0.92, 1.08, 1));
+    P.add(new THREE.SphereGeometry(1, 14, 8), '#0e0e0e', B.M(0, 2.6, -0.04, 0, 0, 0, 0.26, 0.13, 0.08)); // steek
+    P.add(new THREE.SphereGeometry(1, 8, 6), '#e8e4dc', B.M(0, 2.72, -0.02, 0, 0, 0, 0.05, 0.08, 0.04)); // pluim
+    return P.geometry();
+  }
+  /* staande generaal: rok met rode panden, witte broek, laarzen, steek met pluim */
+  function officerGeo() {
+    const P = new B.Parts();
+    const coat = '#ffffff', red = '#8e1f1c', boot = '#111010', white = '#d9d3c4', gold = '#b8943c', skin = '#c09a80';
+    for (const s of [-1, 1]) {
+      const part = s < 0 ? 1 : 2;
+      P.add(lathe([[0, 0.42], [0.08, 0.44], [0.095, 0.65], [0.1, 0.92], [0, 0.94]], 9), white, B.M(s * 0.1, 0, 0), part);
+      P.add(lathe([[0, 0], [0.072, 0], [0.068, 0.15], [0.062, 0.36], [0.08, 0.5], [0, 0.51]], 9), boot, B.M(s * 0.1, 0, 0), part);
+      P.add(new THREE.BoxGeometry(0.1, 0.06, 0.26), boot, B.M(s * 0.1, 0.03, 0.05), part);
+    }
+    P.add(lathe([[0, 0.86], [0.2, 0.86], [0.205, 1.0], [0.21, 1.16], [0.22, 1.32], [0.19, 1.43], [0.1, 1.5], [0, 1.5]], 14), coat, B.M(0, 0, 0, 0, 0, 0, 1, 1, 0.76), 0, 1);
+    for (const s of [-1, 1]) {
+      P.add(new THREE.BoxGeometry(0.15, 0.5, 0.035), red, B.M(s * 0.085, 0.66, -0.17, -0.12, 0, s * 0.05)); // rode panden
+      P.add(new THREE.BoxGeometry(0.02, 0.5, 0.04), coat, B.M(s * 0.165, 0.66, -0.168, -0.12), 0, 1);
+    }
+    P.add(new THREE.CylinderGeometry(0.205, 0.205, 0.07, 14), red, B.M(0, 0.9, 0, 0, 0, 0, 1, 1, 0.78)); // sjerp
+    P.add(lathe([[0.075, 1.44], [0.1, 1.45], [0.098, 1.54], [0.072, 1.54]], 10), red, B.M(0, 0, 0)); // kraag
+    for (const s of [-1, 1]) {
+      const part = s < 0 ? 3 : 4;
+      P.add(lathe([[0, 0.86], [0.05, 0.87], [0.06, 1.1], [0.07, 1.36], [0.06, 1.44], [0, 1.46]], 8), coat, B.M(s * 0.225, 0, 0, 0, 0, s * 0.05), part, 1);
+      P.add(new THREE.SphereGeometry(0.045, 7, 5), '#e8e4dc', B.M(s * 0.235, 0.83, 0.01), part); // handschoen
+      P.add(new THREE.SphereGeometry(0.085, 9, 6), gold, B.M(s * 0.2, 1.44, 0, 0, 0, 0, 1, 0.4, 1), part); // epaulet
+    }
+    P.add(new THREE.CylinderGeometry(0.015, 0.02, 0.85, 5), '#2a2420', B.M(-0.24, 0.62, -0.06, 0.25)); // sabel
+    P.add(new THREE.CylinderGeometry(0.045, 0.055, 0.1, 7), skin, B.M(0, 1.55, 0.01));
+    P.add(lathe([[0, 1.53], [0.06, 1.55], [0.085, 1.6], [0.092, 1.66], [0.085, 1.71], [0.05, 1.745], [0, 1.75]], 12), skin, B.M(0, 0, 0.015, 0, 0, 0, 1, 1, 1.12));
+    P.add(new THREE.SphereGeometry(0.093, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), '#3a2c20', B.M(0, 1.66, -0.005, -0.35, 0, 0, 1, 1, 1.05));
+    // steek, dwars gedragen, met witte pluim
+    P.add(new THREE.SphereGeometry(1, 16, 8), '#0b0b0b', B.M(0, 1.78, 0, 0, 0, 0, 0.27, 0.14, 0.085));
+    P.add(new THREE.SphereGeometry(1, 10, 6), '#e9e5dc', B.M(0, 1.93, 0.02, 0, 0, 0, 0.07, 0.1, 0.05));
+    P.add(new THREE.SphereGeometry(1, 8, 6), '#1c1c1c', B.M(0, 1.98, 0.02, 0, 0, 0, 0.05, 0.06, 0.04));
+    return P.geometry();
+  }
+
+  /* ---- crowd cards: rijen soldaten getekend op doorzichtige vlakken, voor de massa's in de verte ---- */
+  function crowdTexture(french) {
+    const W = 1024, H = 160, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'); const r = B.rng(french ? 31 : 17);
+    const n = 24, sp = W / n; // ~0,7 m per soldaat over een tegel van 16,8 m
+    for (let i = 0; i < n; i++) {
+      const x = i * sp + sp * 0.5 + (r() - 0.5) * sp * 0.25, hh = 1 + (r() - 0.5) * 0.08;
+      const base = H - 4, top = base - 112 * hh;
+      const shade = Math.floor(28 + r() * 22);
+      const coat = french ? `rgb(${shade - 6},${shade},${shade + 30})` : `rgb(${shade},${shade + 8},${shade})`;
+      // benen
+      g.fillStyle = french ? '#bdb7a8' : '#3c3a34';
+      g.fillRect(x - 12, base - 46 * hh, 10, 46 * hh); g.fillRect(x + 2, base - 46 * hh, 10, 46 * hh);
+      g.fillStyle = '#111'; g.fillRect(x - 10, base - 18 * hh, 9, 18 * hh); g.fillRect(x + 1, base - 18 * hh, 9, 18 * hh);
+      // jas en ransel
+      g.fillStyle = coat; g.beginPath(); g.moveTo(x - 21, base - 36 * hh); g.lineTo(x + 21, base - 36 * hh); g.lineTo(x + 18, top + 24); g.lineTo(x - 18, top + 24); g.fill();
+      g.fillStyle = '#1b140e'; g.fillRect(x - 11, top + 34, 22, 26);
+      g.fillStyle = '#c9c3b4'; g.fillRect(x - 12, top + 30, 24, 4);
+      // hoofd en sjako
+      g.fillStyle = '#9c7a62'; g.beginPath(); g.arc(x, top + 18, 7, 0, 7); g.fill();
+      g.fillStyle = '#0d0d0d'; g.fillRect(x - 10, top - 6, 20, 19);
+      // geweer met bajonet
+      g.fillStyle = '#3a2a1c'; g.fillRect(x - 17, top - 18, 3, 70);
+      g.fillStyle = '#9a9a9a'; g.fillRect(x - 17, top - 40, 2, 22);
+    }
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.wrapS = THREE.RepeatWrapping;
+    t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+    return t;
+  }
+  /* formaties: lijsten van rijen; elke rij wordt in stukken van ~12 m langs de grond gelegd */
+  function crowdMesh(forms, french, moveSpeed) {
+    const pos = [], nor = [], uv = [], mv = [];
+    const TILE = 16.8, HGT = 2.35, SEG = 12;
+    for (const f of forms) {
+      // f: { x, z0, z1, ranks, gap }  rijen lopen noord-zuid, kijken naar het westen
+      for (let k = 0; k < f.ranks; k++) {
+        const x = f.x + k * (f.gap || 1.1);
+        for (let z = f.z0; z < f.z1; z += SEG) {
+          const za = z, zb = Math.min(f.z1, z + SEG);
+          const ya = B.groundY(x, za) - 0.05, yb = B.groundY(x, zb) - 0.05;
+          const ua = za / TILE + k * 0.37, ub = zb / TILE + k * 0.37;
+          const quad = [[x, ya, za, ua, 0], [x, yb, zb, ub, 0], [x, yb + HGT, zb, ub, 1], [x, ya, za, ua, 0], [x, yb + HGT, zb, ub, 1], [x, ya + HGT, za, ua, 1]];
+          for (const q of quad) { pos.push(q[0], q[1], q[2]); nor.push(0.6, 0.8, 0); uv.push(q[3], q[4]); mv.push(f.move ? 1 : 0); }
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aMove', new THREE.Float32BufferAttribute(mv, 1));
+    g.computeBoundingSphere();
+    const m = B.std({ map: crowdTexture(french), alphaTest: 0.22, side: THREE.DoubleSide, roughness: 0.9 }, 'crowd' + (french ? 'f' : 'r'), (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float aMove;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          transformed.x -= max(0.0, uTime - 60.0) * ${moveSpeed.toFixed(3)} * aMove;
+          transformed.y += abs(sin(uTime*5.9 + position.z*1.7)) * 0.04 * aMove * uv.y;`);
+    });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.castShadow = false; mesh.receiveShadow = true;
+    return mesh;
+  }
+
   function cannonGeos() {
     const C = new B.Parts();
     const wood = '#3e5238', iron = '#262422';
@@ -319,7 +511,7 @@
         this.guns.push({ x: g.x, z: g.z, rot: Math.atan2(g.nx, g.nz), y: B.groundY(g.x, g.z), redoubt: true, i });
       });
       // de lange geschutslinie naar het zuiden (fleches) en noorden
-      const lineGuns = [[-1250, 1150, Math.PI], [-1300, 1600, Math.PI - 0.1], [-1350, 2000, Math.PI - 0.2], [-1420, 2300, Math.PI - 0.25], [-1050, 250, Math.PI + 0.2], [-1150, -200, Math.PI + 0.35], [-760, -420, Math.PI + 0.5]];
+      const lineGuns = [[-1250, 1150, Math.PI], [-1300, 1600, Math.PI - 0.1], [-1350, 2000, Math.PI - 0.2], [-1420, 2300, Math.PI - 0.25], [-1050, 250, Math.PI + 0.2], [-1150, -200, Math.PI + 0.35], [-760, -420, Math.PI + 0.5], [-560, -20, Math.PI], [-760, 150, Math.PI], [-900, -350, Math.PI + 0.1], [-680, 450, Math.PI - 0.1], [-480, 300, Math.PI], [-1000, 30, Math.PI], [-620, -330, Math.PI + 0.1]];
       lineGuns.forEach(([bx, bz, ga]) => {
         for (let k = 0; k < 6; k++) {
           const x = bx + Math.sin(ga) * (k - 2.5) * 14, z = bz - Math.cos(ga) * (k - 2.5) * 14;
@@ -334,6 +526,14 @@
           this.guns.push({ x, z, ang: ga, rot: Math.atan2(Math.cos(ga), Math.sin(ga)), y: B.groundY(x, z), redoubt: false, french: true });
         }
       });
+      // achtergelaten affuiten voor de koude opening (vuren niet)
+      {
+        const CO = L.cold;
+        [[CO.a0 + 0.3, 95, 0.9], [CO.a1 - 0.3, 120, -1.2]].forEach(([a, r, rot]) => {
+          const x = CO.C[0] + Math.cos(a) * r, z = CO.C[1] + Math.sin(a) * r;
+          this.guns.push({ x, z, rot, y: B.groundY(x, z) - 0.05, redoubt: false, wreck: true });
+        });
+      }
       const nG = this.guns.length;
       const carMat = B.std({ vertexColors: true, roughness: 0.8 }, 'carriage');
       const brMat = B.std({ vertexColors: true, roughness: 0.38, metalness: 0.85 }, 'bronze');
@@ -344,6 +544,7 @@
       // bediening: 6 man per kanon in de schans, 3 bij de rest
       const crew = [];
       this.guns.forEach((g, gi) => {
+        if (g.wreck) return;
         const n = g.redoubt ? 6 : 3;
         const c = Math.cos(g.rot), s = Math.sin(g.rot);
         const spots = [[-1.1, -0.6], [1.1, -0.6], [-1.0, -2.6], [1.0, -2.6], [0.0, -3.6], [1.6, -1.8]];
@@ -380,10 +581,19 @@
       this.flags = [];
       const poleGeo = new THREE.CylinderGeometry(0.025, 0.025, 3.2, 6); poleGeo.translate(0, 1.6, 0);
       const poleMat = B.std({ color: B.lin('#3a2a1c') }, 'pole');
-      const addFlag = (x, z, y) => {
+      const fmat2 = fmat.clone();
+      fmat2.map = (() => {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+        g.fillStyle = '#e9e4d8'; g.fillRect(0, 0, 128, 128);
+        g.fillStyle = '#9a2420'; g.fillRect(0, 50, 128, 28); g.fillRect(50, 0, 28, 128);
+        g.fillStyle = '#c9a24a'; g.beginPath(); g.arc(64, 64, 12, 0, 7); g.fill();
+        const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+      })();
+      fmat2.onBeforeCompile = fmat.onBeforeCompile; fmat2.customProgramCacheKey = fmat.customProgramCacheKey;
+      const addFlag = (x, z, y, kind) => {
         const grp = new THREE.Group();
         const pole = new THREE.Mesh(poleGeo, poleMat); pole.castShadow = true;
-        const fl = new THREE.Mesh(fg, fmat); fl.position.set(0.02, 2.45, 0); fl.castShadow = true;
+        const fl = new THREE.Mesh(fg, kind === 'witrood' ? fmat2 : fmat); fl.position.set(0.02, 2.45, 0); fl.castShadow = true;
         grp.add(pole, fl);
         grp.position.set(x, y === undefined ? B.groundY(x, z) : y, z);
         scene.add(grp); this.flags.push(grp);
@@ -410,6 +620,74 @@
       boxes.forEach((b, i) => { m4.compose(new THREE.Vector3(b[0], B.groundY(b[0], b[1]) + 0.3, b[1]), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b[2]), new THREE.Vector3(1, 1, 1)); boxMesh.setMatrixAt(i, m4); });
       boxMesh.castShadow = true; boxMesh.receiveShadow = true; scene.add(boxMesh);
 
+      /* 8. de koude opening: staf op de heuvel bij Gorki, ruiters, colonne, linies in het dal */
+      {
+        const CO = L.cold, C = CO.C, dir = (a, r) => [C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r];
+        const facing = (a) => Math.atan2(Math.cos(a), Math.sin(a));
+        const a1 = CO.a1, amid = (CO.a0 + CO.a1) / 2;
+        this.coldMeshes = [];
+        const vis = (m) => { this.coldMeshes.push(m); return m; };
+        // generaals en adjudanten (staand, naar het dal kijkend)
+        const staff = [];
+        const groupA = [[a1 - 0.11, 22.0, 0], [a1 - 0.075, 23.4, 0], [a1 - 0.035, 21.6, -1.35], [a1 + 0.0, 22.8, 0], [a1 + 0.04, 22.1, 0]];
+        const groupB = [[a1 + 0.16, 25, 0], [a1 + 0.19, 26.2, 0], [a1 + 0.225, 24.6, 0], [a1 + 0.26, 25.8, 0]];
+        for (const [a, r, pose] of groupA.concat(groupB)) {
+          const [x, z] = dir(a, r);
+          staff.push({ x, z, rot: facing(amid + (rng() - 0.5) * 1.1), walk: 0, work: 0, poseR: pose, poseL: 0 });
+        }
+        const offGeo = officerGeo();
+        this.staffMesh = vis(mk(offGeo, staff, ['#1b2a22', '#1e2b3e', '#1b2a22', '#232323']));
+        // vaandel van de staf (wit met rood)
+        const fb = dir(a1 + 0.29, 25.6);
+        this.coldFlag = vis(addFlag(fb[0], fb[1], undefined, 'witrood'));
+        // ruiters te paard
+        const hm = horseMaterial();
+        const hg = horseGeo();
+        const mkH = (list) => {
+          const mesh = new THREE.InstancedMesh(hg.clone(), hm.m, list.length);
+          mesh.customDepthMaterial = hm.depth;
+          const coat = new Float32Array(list.length * 3), an = new Float32Array(list.length * 4);
+          list.forEach((h, i) => { const c = B.lin(h.color); coat.set([c.r, c.g, c.b], i * 3); an.set([h.phase, h.freq, h.amp, h.gallop ? 1 : 0], i * 4); });
+          mesh.geometry.setAttribute('aCoat', new THREE.InstancedBufferAttribute(coat, 3));
+          mesh.geometry.setAttribute('aAnim', new THREE.InstancedBufferAttribute(an, 4));
+          mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+          scene.add(mesh); return vis(mesh);
+        };
+        this.riders = [
+          { color: '#24170f', phase: 0.0, freq: 1.75, amp: 1, gallop: true, delay: 0.0, lane: 0 },
+          { color: '#b9b5ac', phase: 2.1, freq: 1.7, amp: 1, gallop: true, delay: 1.1, lane: 3.5 },
+          { color: '#a9a49a', phase: 4.0, freq: 1.8, amp: 1, gallop: true, delay: 1.9, lane: 6.5 }
+        ];
+        this.riderMesh = mkH(this.riders);
+        this.riderPath = { s: dir(CO.a0 - 0.5, 58), e: dir(a1 + 0.9, 66) };
+        // officier op een schimmel, stapvoets naar rechts, dichtbij
+        this.mounted = [{ color: '#c4c0b7', phase: 1.0, freq: 0.9, amp: 1, gallop: false }];
+        this.mountedMesh = mkH(this.mounted);
+        this.mountedStart = dir(a1 + 0.3, 15);
+        // colonne die rechts over de heuvelrug wegmarcheert
+        this.rcol = [];
+        for (let r = 0; r < 14; r++) for (let f = 0; f < 5; f++) this.rcol.push({ r, f, x: 0, z: 0, rot: 0, walk: 1, freq: 0.95, j: (rng() - 0.5) * 0.2 });
+        this.rcolMesh = vis(mk(geoInf, this.rcol, ['#1c2620', '#202a24', '#1a231d']));
+        this.rcolStart = dir(a1 + 0.12, 40);
+        // linies en colonnes in het dal: crowd cards (rijen soldaten op vlakken)
+        const lines = [[-330, -260, -80], [-360, 20, 220], [-420, -120, 60], [-470, 150, 330], [-520, -330, -150], [-560, -40, 140], [-640, 220, 420], [-660, -260, -80], [-760, -60, 160], [-850, 260, 460],
+          [-900, -420, -200], [-960, -80, 120], [-1040, 180, 420], [-1120, -300, -60]];
+        const forms = lines.map(([x, z0, z1]) => ({ x, z0, z1, ranks: 3, gap: 1.0, move: true }));
+        [[-400, 110], [-450, -210], [-540, 300], [-600, -70], [-700, 90], [-780, -250], [-820, 330], [-880, -120], [-990, 250], [-1060, -20], [-1180, 120]].forEach(([cx, cz], i) => {
+          forms.push({ x: cx, z0: cz - 14, z1: cz + 14, ranks: 14 + (i % 3) * 4, gap: 1.05, move: true });
+        });
+        this.vlinesMesh = vis(crowdMesh(forms, false, 0.45));
+        scene.add(this.vlinesMesh);
+        // Franse massa's verder weg
+        const ff = [];
+        [[-1300, -350, -50], [-1340, 0, 300], [-1380, 350, 650], [-1500, -200, 150], [-1560, 250, 600], [-1650, -450, -150]].forEach(([x, z0, z1]) => ff.push({ x, z0, z1, ranks: 3, gap: 1.0, move: false }));
+        [[-1420, 100], [-1450, 480], [-1480, -250], [-1600, 0], [-1620, 380], [-1700, -300]].forEach(([cx, cz]) => ff.push({ x: cx, z0: cz - 15, z1: cz + 15, ranks: 18, gap: 1.05, move: false }));
+        this.frCrowd = vis(crowdMesh(ff, true, 0));
+        scene.add(this.frCrowd);
+        B.coldLines = lines;
+        this.setCold(false);
+      }
+
       /* 7. Pierre */
       const pa = animMaterial('pierre');
       const pg = pierreGeo();
@@ -425,6 +703,11 @@
       this.pierreState = { x: 0, z: 0, rot: 0 };
     },
 
+    setCold(on) {
+      this.coldOn = on;
+      (this.coldMeshes || []).forEach(m => m.visible = on);
+    },
+
     /* terugslag van een kanon: snel naar achter, langzaam teruggeduwd */
     recoil(gi, t) {
       const fires = B.FX.gunFires[gi];
@@ -438,6 +721,41 @@
         break;
       }
       return best;
+    },
+
+    updateCold(t, m4, q, up, v, one) {
+      const tc = t - 66;
+      const CO = L.cold;
+      // ruiters: van links naar rechts over de heuvel
+      const S0 = this.riderPath.s, E0 = this.riderPath.e;
+      const dx = E0[0] - S0[0], dz = E0[1] - S0[1], len = Math.hypot(dx, dz);
+      const nx = -dz / len, nz = dx / len;
+      let nearest = 1e9;
+      this.riders.forEach((r, i) => {
+        const f = (tc - r.delay) * 7.6 / len;
+        const x = S0[0] + dx * f + nx * r.lane, z = S0[1] + dz * f + nz * r.lane;
+        q.setFromAxisAngle(up, Math.atan2(dx, dz)); v.set(x, B.groundY(x, z), z);
+        m4.compose(v, q, one); this.riderMesh.setMatrixAt(i, m4);
+        nearest = Math.min(nearest, Math.hypot(x - CO.C[0], z - CO.C[1]));
+      });
+      this.riderMesh.instanceMatrix.needsUpdate = true;
+      this.coldRiderDist = nearest;
+      // officier op de schimmel stapt naar rechts
+      const rx = -Math.sin(CO.a1), rz = Math.cos(CO.a1);
+      {
+        const x = this.mountedStart[0] + rx * (tc * 0.5 - 6), z = this.mountedStart[1] + rz * (tc * 0.5 - 6);
+        q.setFromAxisAngle(up, Math.atan2(rx, rz)); v.set(x, B.groundY(x, z), z);
+        m4.compose(v, q, one); this.mountedMesh.setMatrixAt(0, m4); this.mountedMesh.instanceMatrix.needsUpdate = true;
+      }
+      // colonne naar rechts
+      this.rcol.forEach((s, i) => {
+        const along = tc * 1.3 - 4 - s.r * 1.15;
+        const side = (s.f - 2) * 0.72;
+        const x = this.rcolStart[0] + rx * along - rz * side + s.j, z = this.rcolStart[1] + rz * along + rx * side;
+        q.setFromAxisAngle(up, Math.atan2(rx, rz)); v.set(x, B.groundY(x, z), z);
+        m4.compose(v, q, one); this.rcolMesh.setMatrixAt(i, m4);
+      });
+      this.rcolMesh.instanceMatrix.needsUpdate = true;
     },
 
     update(t) {
@@ -463,6 +781,7 @@
         this.columnFlag.position.set(x, B.groundY(x, z) + 0.6, z);
         this.columnFlag.rotation.y = Math.atan2(-dz, dx) + Math.PI;
       }
+      if (this.coldOn) this.updateCold(t, m4, q, up, v, one);
       // Fransen rukken op
       const adv = Math.max(0, t - 36) * 1.0;
       this.french.forEach((s, i) => {

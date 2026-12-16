@@ -8,14 +8,20 @@
 
   const dpr = window.devicePixelRatio || 1;
   const QUALITY = B.QUALITY = {
-    hoog: { pr: Math.min(dpr, 1.5), shadow: 4096, grass: 70000, trees: 12, msaa: true, dof: true, dofN: 28, terr: 1, ao: 12, cs: 12, shaft: 16, mb: true, fx: 1, maxP: 14000, smokeShadow: 256, sheen: true, stones: 2600 },
-    normaal: { pr: 1, shadow: 2048, grass: 38000, trees: 15, msaa: false, dof: true, dofN: 22, terr: 1.25, ao: 8, cs: 8, shaft: 12, mb: true, fx: 0.85, maxP: 11000, smokeShadow: 256, sheen: true, stones: 2000 },
-    mobiel: { pr: Math.min(dpr, 2) * 0.55, shadow: 1024, grass: 9000, trees: 22, treeNear: 220, treeMid: 900, msaa: false, dof: true, dofN: 14, terr: 2.0, ao: 6, cs: 6, shaft: 8, mb: true, fx: 0.55, maxP: 7000, smokeShadow: 128, minScale: 0.55, sheen: false, stones: 700 },
-    licht: { pr: 0.75, shadow: 1024, grass: 14000, trees: 20, msaa: false, dof: false, terr: 1.8, ao: 0, cs: 0, shaft: 0, mb: false, fx: 0.7, maxP: 9000, smokeShadow: 128, sheen: false, stones: 900 }
+    hoog: { coldArmy: 1, pr: Math.min(dpr, 1.5), shadow: 4096, grass: 70000, trees: 12, msaa: true, dof: true, dofN: 28, terr: 1, ao: 12, cs: 12, shaft: 16, mb: true, fx: 1, maxP: 14000, smokeShadow: 256, sheen: true, stones: 2600 },
+    normaal: { coldArmy: 1.2, pr: 1, shadow: 2048, grass: 38000, trees: 15, msaa: false, dof: true, dofN: 22, terr: 1.25, ao: 8, cs: 8, shaft: 12, mb: true, fx: 0.85, maxP: 11000, smokeShadow: 256, sheen: true, stones: 2000 },
+    mobiel: { coldArmy: 2.2, pr: Math.min(dpr, 2) * 0.55, shadow: 1024, grass: 9000, trees: 22, treeNear: 220, treeMid: 900, msaa: false, dof: true, dofN: 14, terr: 2.0, ao: 6, cs: 6, shaft: 8, mb: true, fx: 0.55, maxP: 7000, smokeShadow: 128, minScale: 0.55, sheen: false, stones: 700 },
+    licht: { coldArmy: 2, pr: 0.75, shadow: 1024, grass: 14000, trees: 20, msaa: false, dof: false, terr: 1.8, ao: 0, cs: 0, shaft: 0, mb: false, fx: 0.7, maxP: 9000, smokeShadow: 128, sheen: false, stones: 900 }
   };
   B.isMobile = (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820) || /iPhone|iPad|Android/i.test(navigator.userAgent);
 
-  const DUR = 84;
+  /* De film opent met een koude opening van 14 s: de slag in volle gang (wereldtijd 66–80).
+   * Daarna volgt de titel en begint het verhaal bij de dageraad (wereldtijd 0). */
+  const OPEN = 14, COLD_W = 66;
+  const DUR = 84 + OPEN;
+  B.DUR = DUR; B.OPEN = OPEN;
+  const worldT = (ft) => ft < OPEN ? COLD_W + ft : ft - OPEN;
+  B.worldT = worldT;
   let renderer, scene, smokeScene, camera, post, sun, hemi, flashLight, envGen, envScene;
   let t = 0, playing = false, started = false, lastFrame = 0, hideUI = false, Q = null;
   let perfAcc = 0, perfN = 0, perfLast = 0;
@@ -38,6 +44,24 @@
     const n1 = V3(-cd.z, 0, cd.x); // zijkant
     const roadAt = (along, side, h) => { const x = ca[0] + cd.x * along + n1.x * side, z = ca[1] + cd.z * along + n1.z * side; return V3(x, ground(x, z) + h, z); };
 
+    /* koude opening, naar de referentiebeelden: camera op de westhelling bij Gorki, pan van
+     * links (zuidwest) naar rechts (noordwest) over het dal vol linies, rook en mist; op de
+     * voorgrond de staf, ruiters en rechts een colonne met een officier op een schimmel */
+    const CO = B.L.cold;
+    B.coldShot = {
+      name: 'gevecht',
+      atmo: { mist: 0.0, sunAz: Math.PI + 0.15, sunEl: 23, cloud: 0.62, cloudDark: 1.6, rays: 1.3, sunWarm: 1.0, haze: 0.00006, turbidity: 2.2, rayleigh: 5.0, cloudScale: 0.45, mie: 0.0016, skyBlue: 1, fogDensity: 0.00015, skyGain: 0.55 },
+      cam(u, tt) {
+        const e = u * 0.75 + ease(u) * 0.25;
+        const yaw = lerp(CO.a0, CO.a1, e);
+        const p = V3(CO.C[0], 0, CO.C[1]);
+        p.y = ground(p.x, p.z) + 2.1;
+        const pitch = 0.05;
+        const look = V3(p.x + Math.cos(yaw) * 100, p.y + Math.tan(pitch) * 100, p.z + Math.sin(yaw) * 100);
+        return { pos: p, look, fov: 33, focus: 1000, aperture: 0, hand: 1.2 };
+      },
+      shadow: [V3(CO.C[0] - 28, ground(CO.C[0] - 28, CO.C[1]), CO.C[1] - 4), 60], grass: ['cold']
+    };
     return [
       { // 0 — zwart, titel
         name: 'titel', start: 0, end: 6,
@@ -126,23 +150,30 @@
   ];
 
   /* ---------- zon, nevel, licht ---------- */
-  function atmosphere(tt) {
-    const el = (3.2 + tt * 0.09) * Math.PI / 180;
-    const az = Math.atan2(0.52, 0.85);
+  function atmosphere(tt, ov) {
+    const el = (ov ? ov.sunEl : 3.2 + tt * 0.09) * Math.PI / 180;
+    const az = ov ? ov.sunAz : Math.atan2(0.52, 0.85);
     const sd = V3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
     B.U.uSunDir.value.copy(sd);
-    const warm = S(2, 14, el * 180 / Math.PI);
-    const sc = new THREE.Color(1.0, lerp(0.48, 0.78, warm), lerp(0.22, 0.55, warm)).multiplyScalar(lerp(2.2, 3.0, warm));
+    const warm = ov ? ov.sunWarm : S(2, 14, el * 180 / Math.PI);
+    const sc = new THREE.Color(1.0, lerp(0.48, 0.9, warm), lerp(0.22, 0.75, warm)).multiplyScalar(lerp(2.2, 3.0, warm));
     B.U.uSunColor.value.copy(sc);
     // ochtendnevel trekt op, de kruitdamp neemt toe
-    const mist = 1 - S(15, 27, tt);
-    B.U.uFogDensity.value = lerp(0.0005, 0.012, mist);
+    const mist = ov ? ov.mist : 1 - S(15, 27, tt);
+    B.U.uFogDensity.value = ov && ov.fogDensity ? ov.fogDensity : lerp(0.0005, 0.012, mist);
     B.U.uFogFalloff.value = lerp(0.025, 0.17, mist);
     B.U.uFogBase.value = 0;
-    B.U.uHaze.value = 0.00008 + 0.0001 * S(24, 70, tt);
+    B.U.uHaze.value = ov ? ov.haze : 0.00008 + 0.0001 * S(24, 70, tt);
     B.U.uFogTint.value.setRGB(lerp(0.84, 1.08, mist), lerp(0.89, 1.04, mist), lerp(0.97, 1.0, mist));
-    B.U.uTurbidity.value = lerp(3.2, 6.5, S(20, 70, tt));
-    B.U.uCloud.value = 0.42;
+    B.U.uTurbidity.value = ov && ov.turbidity ? ov.turbidity : lerp(3.2, 6.5, S(20, 70, tt));
+    B.U.uCloud.value = ov ? ov.cloud : 0.42;
+    B.U.uCloudScale.value = ov && ov.cloudScale ? ov.cloudScale : 1;
+    B.U.uSkyBlue.value = ov && ov.skyBlue ? ov.skyBlue : 0;
+    B.U.uSkyGain.value = ov && ov.skyGain ? ov.skyGain : 1.0;
+    B.U.uRayleigh.value = ov && ov.rayleigh ? ov.rayleigh : 3.0;
+    B.U.uMieCoef.value = ov && ov.mie ? ov.mie : 0.005;
+    B.U.uCloudDark.value = ov ? ov.cloudDark : 0;
+    B.U.uRays.value = ov && (!Q || Q.shaft) ? ov.rays : 0;
     sun.color.copy(sc).multiplyScalar(1 / 3.0);
     sun.intensity = 3.0 * (1 - 0.25 * S(30, 75, tt));
     return mist;
@@ -161,13 +192,19 @@
   }
 
   let lastShot = null;
-  function update(tt, dt) {
+  function update(ft, dt) {
+    const cold = ft < OPEN;
+    const tt = worldT(ft);
     B.U.uTime.value = tt;
-    const mist = atmosphere(tt);
+    const mist = atmosphere(tt, cold ? B.coldShot.atmo : null);
     const shots = B.shots;
-    let shot = shots[shots.length - 1];
-    for (const s of shots) if (tt >= s.start && tt < s.end) { shot = s; break; }
-    const u = (tt - shot.start) / (shot.end - shot.start);
+    let shot = shots[shots.length - 1], u;
+    if (cold) { shot = B.coldShot; u = ft / OPEN; }
+    else {
+      for (const s of shots) if (tt >= s.start && tt < s.end) { shot = s; break; }
+      u = (tt - shot.start) / (shot.end - shot.start);
+    }
+    B.People.setCold(cold);
     const c = shot.cam(u, tt);
     camera.position.copy(c.pos);
     // houd de horizontale beeldhoek gelijk aan die van een 16:9-beeld, ook staand op een telefoon
@@ -202,7 +239,7 @@
     if (nf.f) { flashLight.position.set(nf.f.x, nf.f.y, nf.f.z); flashLight.intensity = Math.min(1, nf.i) * 22; }
     else flashLight.intensity = 0;
     if (c.hand || nf.shake > 0.05) {
-      const k = (c.hand ? 0.004 : 0) + Math.min(0.05, nf.shake * 0.035);
+      const k = (c.hand ? 0.004 * c.hand : 0) + Math.min(0.05, nf.shake * 0.035);
       camera.rotation.x += (Math.sin(tt * 37.1) + Math.sin(tt * 23.3)) * k;
       camera.rotation.y += (Math.sin(tt * 29.7) + Math.cos(tt * 41.9)) * k;
       camera.rotation.z += Math.sin(tt * 17.3) * k * 0.5;
@@ -219,21 +256,32 @@
     f.uFocus.value = c.focus || 1000; f.uAperture.value = c.aperture || 0;
     f.uTime.value = tt;
     let fade = 1;
-    fade *= S(5.0, 7.2, tt);           // uit het zwart
-    fade *= 1 - S(77.0, 79.0, tt);     // naar zwart
-    for (const s of shots) { const d = Math.abs(tt - s.start); if (s.start > 7 && s.start < 77 && d < 0.35) fade *= lerp(0.0, 1.0, d / 0.35) * 0.6 + 0.4; }
+    if (cold) fade = S(0.0, 1.2, ft) * (1 - S(13.0, 14.0, ft));
+    else {
+      fade *= S(5.0, 7.2, tt);           // uit het zwart
+      fade *= 1 - S(77.0, 79.0, tt);     // naar zwart
+      for (const s of shots) { const d = Math.abs(tt - s.start); if (s.start > 7 && s.start < 77 && d < 0.35) fade *= lerp(0.0, 1.0, d / 0.35) * 0.6 + 0.4; }
+    }
     f.uFade.value = fade;
-    f.uExposure.value = tt < 18 ? 0.9 : 1.12;
+    f.uExposure.value = cold ? 0.82 : tt < 18 ? 0.9 : 1.12;
+    f.uLetterbox.value = cold ? 0 : (B.letterbox || 0);
+    {
+      const sp = camera.position.clone().addScaledVector(B.U.uSunDir.value, 5000).project(camera);
+      const front = camera.getWorldDirection(new THREE.Vector3()).dot(B.U.uSunDir.value) > 0;
+      f.uSunUV.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
+      f.uFlare.value = front ? (cold ? 1.0 : 0.45) : 0;
+    }
 
     // titels
     let html = '';
-    for (const cp of CAPTIONS) if (tt >= cp[0] && tt < cp[1]) {
+    if (!cold) for (const cp of CAPTIONS) if (tt >= cp[0] && tt < cp[1]) {
       const a = Math.min(S(cp[0], cp[0] + 0.8, tt), 1 - S(cp[1] - 0.8, cp[1], tt));
       html = '<div style="opacity:' + a.toFixed(3) + '">' + cp[2] + '</div>';
     }
     const capEl = document.getElementById('titel');
     if (capEl.dataset.h !== html) { capEl.innerHTML = html; capEl.dataset.h = html; }
-    document.getElementById('tijd').textContent = tt.toFixed(1) + ' s — ' + shot.name;
+    document.getElementById('tijd').textContent = ft.toFixed(1) + ' s — ' + shot.name;
+    B.audioT = tt;
   }
 
   function refreshEnv() {
@@ -249,7 +297,8 @@
     const pr = renderer.getPixelRatio();
     post.setSize(w * pr, h * pr);
     const target = 2.39;
-    post.matFinal.uniforms.uLetterbox.value = w / h < target ? (1 - (w / target) / h) / 2 : 0;
+    B.letterbox = w / h < target ? (1 - (w / target) / h) / 2 : 0;
+    post.matFinal.uniforms.uLetterbox.value = B.letterbox;
   }
 
   function frame(now) {
@@ -264,7 +313,7 @@
       update(t, playing ? dt : 0);
       post.render(scene, smokeScene, camera, B.FX.mat, B.frameInfo);
     }
-    if (B.Audio.on) B.Audio.update(t, camera, playing);
+    if (B.Audio.on) B.Audio.update(B.audioT != null ? B.audioT : worldT(t), camera, playing);
     // dynamische resolutie: houd ongeveer 30 beelden per seconde aan
     if (playing && dt > 0 && document.visibilityState === 'visible') {
       perfAcc += dt; perfN++;
@@ -322,11 +371,11 @@
 
   B.play = function () {
     started = true; playing = true;
-    if (B.Audio.on) { B.Audio.ctx.resume(); B.Audio.startMusic(t); }
+    if (B.Audio.on) { B.Audio.ctx.resume(); B.Audio.startMusic(t - OPEN); }
   };
   B.togglePause = function () {
     playing = !playing;
-    if (B.Audio.on) { if (playing) { B.Audio.ctx.resume(); B.Audio.startMusic(t); } else B.Audio.stopMusic(); }
+    if (B.Audio.on) { if (playing) { B.Audio.ctx.resume(); B.Audio.startMusic(t - OPEN); } else B.Audio.stopMusic(); }
   };
   B.seekTo = function (abs) { B.seek(abs - t); };
   B.isPlaying = () => playing;
@@ -334,7 +383,7 @@
     t = B.clamp(t + dt, 0, DUR - 0.01);
     if (post) post.reset = true;
     document.getElementById('einde').style.display = 'none';
-    if (B.Audio.on && playing) B.Audio.startMusic(t);
+    if (B.Audio.on && playing) B.Audio.startMusic(t - OPEN);
   };
   B.restart = function () {
     t = 0; document.getElementById('einde').style.display = 'none'; B.play();

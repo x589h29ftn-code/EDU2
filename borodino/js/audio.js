@@ -167,6 +167,17 @@
         if (pat[b % 8]) A.drum(ctx.currentTime + 0.01, 0.35 / (1 + colD / 30), b % 8 === 0);
       }
     }
+    // hoeven van de ruiters in de koude opening (galop: drie slagen per sprong)
+    if (B.People && B.People.coldOn && t > 66 && t < 80) {
+      const s0 = Math.floor((lastT - 66) * 1.75), s1 = Math.floor((t - 66) * 1.75);
+      const d = B.People.coldRiderDist || 40;
+      if (s1 > s0) for (let k = 0; k < 3; k++) {
+        const when = ctx.currentTime + 0.01 + k * 0.085;
+        const vol = 0.55 / (1 + d / 12);
+        thump(when, vol, 110, 55, 0.12);
+        burst(when, { freq: 900, vol: vol * 0.35, decay: 0.07 });
+      }
+    }
     // geluiden met vertraging door de afstand
     let budget = 8;
     for (const s of B.FX.sounds) {

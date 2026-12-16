@@ -64,7 +64,11 @@ B.U = {
   uWind: { value: new THREE.Vector2(0.45, -1.4) },
   tSmokeSh: { value: null },
   uSmokeMat: { value: new THREE.Matrix4() },
-  uSmokeOn: { value: 0 }
+  uSmokeOn: { value: 0 },
+  uRays: { value: 0 },
+  uCloudScale: { value: 1 },
+  uSkyBlue: { value: 0 },
+  uCloudDark: { value: 0 }
 };
 
 B.GLSL_NOISE = /* glsl */`
@@ -321,7 +325,7 @@ B.Post = class {
       void main(){
         float d = texture2D(tDepth, vUv).x;
         vec3 W = worldAt(vUv, min(d, 0.99999));
-        vec3 rd = W - uCam; float L = length(rd); rd /= L; L = min(L, uMaxDist);
+        vec3 rd = W - uCam; float L = length(rd); rd /= L; L = min(L, d > 0.99999 ? 70.0 : uMaxDist);
         float nz = ign(gl_FragCoord.xy + uFrame*5.588238);
         float acc = 0.0;
         for(int i = 0; i < SH_N; i++){
@@ -438,10 +442,10 @@ B.Post = class {
     this.matFinal = M({
       tColor: T(), tDepth: T(), tBloom: T(), uTexel: V2(), uRes: V2(),
       uNear: F(0.5), uFar: F(16000), uFocus: F(10), uAperture: F(), uExposure: F(1), uBloom: F(0.06), uTime: F(), uFade: F(1),
-      uLetterbox: F(0.12), uGrade: F(1), uDof: F(q.dof ? 1 : 0), uToneAgx: F(1)
+      uLetterbox: F(0.12), uGrade: F(1), uDof: F(q.dof ? 1 : 0), uToneAgx: F(1), uSunUV: V2(), uFlare: F(0)
     }, /* glsl */`
         uniform sampler2D tColor, tDepth, tBloom; uniform vec2 uTexel, uRes;
-        uniform float uNear, uFar, uFocus, uAperture, uExposure, uBloom, uTime, uFade, uLetterbox, uGrade, uDof, uToneAgx;
+        uniform float uNear, uFar, uFocus, uAperture, uExposure, uBloom, uTime, uFade, uLetterbox, uGrade, uDof, uToneAgx, uFlare; uniform vec2 uSunUV;
         varying vec2 vUv;
         float linZ(float d){ return (uNear*uFar)/(uFar - d*(uFar-uNear)); }
         float coc(float z){ return clamp(uAperture * abs(z-uFocus)/max(z,0.01) * uRes.y/1080.0, 0.0, 14.0); }
@@ -494,6 +498,26 @@ B.Post = class {
             col.b = mix(col.b, texture2D(tColor, uv + dc*ca*2.0).b, 0.6);
           }
           col += texture2D(tBloom, uv).rgb * uBloom;
+          // lensflare: spookbeelden van de zon langs de as door het midden, alleen als de zon vrij staat
+          if(uFlare > 0.0){
+            vec2 su = clamp(uSunUV, 0.002, 0.998);
+            float sb = dot(texture2D(tColor, su).rgb, vec3(0.333));
+            float inside = step(0.0, uSunUV.x) * step(uSunUV.x, 1.0) * step(0.0, uSunUV.y) * step(uSunUV.y, 1.0);
+            float vis = smoothstep(1.5, 9.0, sb) * mix(0.35, 1.0, inside);
+            vec2 asp = vec2(uRes.x / uRes.y, 1.0);
+            vec2 ax = vec2(0.5) - uSunUV;
+            vec3 fl = vec3(0.0);
+            for(int i = 0; i < 5; i++){
+              float k = i == 0 ? 0.42 : i == 1 ? 0.78 : i == 2 ? 1.18 : i == 3 ? 1.5 : -0.28;
+              float r = i == 0 ? 0.04 : i == 1 ? 0.085 : i == 2 ? 0.17 : i == 3 ? 0.055 : 0.03;
+              vec2 g = uSunUV + ax * 2.0 * k;
+              float d = length((uv - g) * asp);
+              float disc = smoothstep(r, r * 0.55, d);
+              vec3 tint = 0.55 + 0.45 * cos(6.2831 * (k * 0.6 + d * 5.0 + vec3(0.0, 0.33, 0.67)));
+              fl += disc * tint * (i == 2 ? 0.07 : 0.05);
+            }
+            col += fl * vis * uFlare;
+          }
           col *= uExposure;
           col = uToneAgx > 0.5 ? agx(col) : pow(aces(col), vec3(1.0/2.2));
           float l = dot(col, vec3(0.299,0.587,0.114));

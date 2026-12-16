@@ -196,15 +196,18 @@
             kind: 0, rot: rng() * 6.28, rs: (rng() - 0.5) * 0.12, cr: c[0], cg: c[1], cb: c[2], wind: 0.8 + rng() * 0.4
           });
         }
+        // gloed van het mondingsvuur in de rook en mist
+        push({ t0: t, life: 0.32 + rng() * 0.12, x: x + dx * 3, y: y + 1.5, z: z + dz * 3, s0: big ? 22 : 10, s1: big ? 30 : 13, tau: 0.15, a0: big ? 0.16 : 0.1, kind: 1, rot: rng() * 6, cr: 1.0, cg: 0.55, cb: 0.25 });
         for (let i = 0; i < 2; i++) push({
           t0: t, life: 0.16 + rng() * 0.08, x: x + dx * (0.6 + i * 1.6), y, z: z + dz * (0.6 + i * 1.6), vx: dx * 12, vz: dz * 12, k: 3,
-          s0: big ? 2.8 - i : 2.2, s1: big ? 4.5 : 3, tau: 0.08, a0: 1, kind: 1, rot: rng() * 6, cr: FLASH[0], cg: FLASH[1], cb: FLASH[2]
+          s0: big ? 5.5 - i * 2 : 2.2, s1: big ? 8 : 3, tau: 0.08, a0: 1, kind: 1, rot: rng() * 6, cr: FLASH[0], cg: FLASH[1], cb: FLASH[2]
         });
       };
 
       // kanonnen
       people.guns.forEach((g, gi) => {
         const fires = [];
+        if (g.wreck) { this.gunFires[gi] = fires; return; }
         let t;
         if (g.french) t = 22.0 + rng() * 7;
         else if (g.redoubt) t = 24.6 + g.i * 0.6 + rng() * 0.3;
@@ -218,6 +221,7 @@
           this.flashes.push({ t, x: mx, y: my + 0.5, z: mz, near: g.redoubt });
           this.sounds.push({ t, x: mx, y: my, z: mz, type: 'cannon' });
           t += g.redoubt ? 7.5 + rng() * 4 : 9 + rng() * 8;
+          if (!g.redoubt && !g.french && t > 60 && t < 82 && g.x > -1150 && g.x < -400 && g.z > -500 && g.z < 600) t -= 4.5; // het dal vuurt snel tijdens de opening
           if (g.redoubt && t > 44 && t < 62) t -= 1.5; // de batterij vuurt sneller tijdens de scène
         }
         this.gunFires[gi] = fires;
@@ -244,6 +248,26 @@
         this.sounds.push({ t, x: (ln[0][0] + ln[1][0]) / 2, y: 20, z: (ln[0][1] + ln[1][1]) / 2, type: 'volley' });
       }
 
+      // koude opening: salvo's langs de linies in het dal, met kleine flitsen, en rookbanken
+      if (B.coldLines) {
+        for (let t = 56; t < 82; t += (0.4 + rng() * 0.6) / Math.max(0.5, FXS)) {
+          const ln = B.coldLines[Math.floor(rng() * B.coldLines.length)];
+          const zc = ln[1] + rng() * (ln[2] - ln[1]); const len = 30 + rng() * 40;
+          const x = ln[0] - (t - 66) * 0.45 - 1.5;
+          const n = Math.ceil(18 * FXS);
+          for (let i = 0; i < n; i++) {
+            const z = zc - len / 2 + len * i / n + (rng() - 0.5) * 2, y = B.groundY(x, z) + 1.5;
+            push({ t0: t + i * 0.012 + rng() * 0.1, life: 16 + rng() * 10, x, y, z, vx: -5 - rng() * 4, vy: 0.5, vz: (rng() - 0.5) * 2, k: 2.4,
+              rise: 0.3, s0: 2.0, s1: 11 + rng() * 7, tau: 3, a0: 0.5, kind: 0, rot: rng() * 6, rs: 0.05, cr: WHITE[0], cg: WHITE[1], cb: WHITE[2], wind: 1 });
+            if (i % 3 === 0) push({ t0: t + i * 0.012, life: 0.12, x: x - 0.8, y, z, s0: 1.6, s1: 2.2, tau: 0.05, a0: 1, kind: 1, rot: rng() * 6, cr: 1, cg: 0.7, cb: 0.35 });
+          }
+          this.sounds.push({ t, x, y: 20, z: zc, type: 'volley' });
+        }
+        for (let t = 40; t < 82; t += 0.3 / Math.max(0.5, FXS)) {
+          const x = -320 - rng() * 800, z = -450 + rng() * 1000;
+          push({ t0: t, life: 70, x, y: B.groundY(x, z) + 3 + rng() * 8, z, s0: 18, s1: 34 + rng() * 34, tau: 20, a0: 0.11, kind: 0, rot: rng() * 6, rs: 0.01, cr: 0.8, cg: 0.8, cb: 0.79, wind: 0.8, rise: 0.06 });
+        }
+      }
       // inslagen rond de schans
       const RX = L.redoubt[0], RZ = L.redoubt[1];
       const impacts = [];
@@ -292,6 +316,14 @@
       [[-560, 330], [-430, 170], [-880, 1010], [-720, 760], [-300, 60], [150, -60], [60, 120]].forEach(([x, z], ci) => {
         const y = B.groundY(x, z) + 0.5;
         for (let t = -40; t < 100; t += 0.9 / FXS) push({ t0: t + ci * 0.1, life: 30, x: x + (rng() - 0.5), y, z: z + (rng() - 0.5), rise: 1.1 + rng() * 0.4, s0: 0.6, s1: 9 + rng() * 5, tau: 12, a0: 0.2, kind: 0, rot: rng() * 6, rs: 0.04, cr: 0.6, cg: 0.6, cb: 0.62, wind: 1.1 });
+      });
+      // hoge donkere rookkolommen boven het slagveld (brandende wagens en boerderijen)
+      [[-1450, -120], [-2050, 260]].forEach(([x, z], ci) => {
+        const y = B.groundY(x, z) + 2;
+        for (let t = 20 + ci * 3; t < 100; t += 0.6 / Math.max(0.5, FXS)) {
+          push({ t0: t, life: 60, x: x + (rng() - 0.5) * 10, y, z: z + (rng() - 0.5) * 10, rise: 3.6 + rng() * 1.4, s0: 18, s1: 80 + rng() * 40, tau: 12, a0: 0.45,
+            kind: 3, rot: rng() * 6, rs: 0.04, cr: 0.14, cg: 0.13, cb: 0.125, wind: 0.5 });
+        }
       });
       // het brandende Borodino
       const fires = (L.houses || []).filter((h, i) => i % 6 === 1).slice(0, 5);

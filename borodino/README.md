@@ -1,7 +1,7 @@
 # Borodino, 1812 — openingsscène in realtime 3D
 
 Een losstaand project, los van het Sneek-spel in de map erboven. Het is een
-filmische openingsscène van zo'n anderhalve minuut over de slag bij Borodino,
+filmische openingsscène van ruim anderhalve minuut over de slag bij Borodino,
 zoals Pierre Bezoechov die in *Oorlog en vrede* van Lev Tolstoj meemaakt: de
 nevel boven de Kolotsja bij zonsopgang, Pierre op de heuvel bij Gorki, een
 colonne op weg naar de batterij, de Rajevski-schans in de kruitdamp en tot
@@ -49,13 +49,14 @@ nieuwer, Chrome op Android). Daarvoor is een browser met WebGL 2 nodig.
 
 | Tijd | Shot |
 |---|---|
-| 0–6 s | titel: *Borodino — 26 augustus 1812* |
-| 6–18 s | dageraad: tegen de opkomende zon in, over het nevelige dal naar de witte kerk van Borodino; het dorp brandt al |
-| 18–32 s | Pierre (witte hoed, groene rok) op de heuvel bij Gorki; het beeld zoomt in op de verre batterij waar de eerste rookwolkjes opbollen, de knal komt pas later |
-| 32–44 s | een infanteriecolonne in kapotjassen marcheert tegen het licht in naar de batterij, met trommels |
-| 44–62 s | op de schans: Pierre loopt tussen de vurende kanonnen door, inslagen, kruitdamp |
-| 62–78 s | de camera stijgt op boven de batterij; Franse colonnes rukken op door de rook |
-| 78–84 s | aftiteling: *Oorlog en vrede* |
+| 0–14 s | koude opening, de slag in volle gang: vanaf de heuvel bij Gorki pant de camera (licht schuddend) van links naar rechts over het dal. Beneden rukken linies en colonnes op tussen witte kanonrook, mondingsvuur en hoge donkere rookkolommen; aan de horizon beboste heuvels. Op de voorgrond galopperen ruiters op een bruin paard en twee schimmels voorbij, staat de staf met steken en pluimen bij een vaandel, en marcheert rechts een colonne weg met een officier op een schimmel. De zon staat net boven beeld, achter de wolken |
+| 14–20 s | titel: *Borodino — 26 augustus 1812* |
+| 20–32 s | dageraad: tegen de opkomende zon in, over het nevelige dal naar de witte kerk van Borodino; het dorp brandt al |
+| 32–46 s | Pierre (witte hoed, groene rok) op de heuvel bij Gorki; het beeld zoomt in op de verre batterij waar de eerste rookwolkjes opbollen, de knal komt pas later |
+| 46–58 s | een infanteriecolonne in kapotjassen marcheert tegen het licht in naar de batterij, met trommels |
+| 58–76 s | op de schans: Pierre loopt tussen de vurende kanonnen door, inslagen, kruitdamp |
+| 76–92 s | de camera stijgt op boven de batterij; Franse colonnes rukken op door de rook |
+| 92–98 s | aftiteling: *Oorlog en vrede* |
 
 ## Techniek
 
@@ -86,6 +87,10 @@ nieuwer, Chrome op Android). Daarvoor is een browser met WebGL 2 nodig.
 - **Landschap** (`js/world.js`): terrein van 14 × 14 km rond de echte plattegrond (Gorki, de
   Kolotsja, Borodino, de Rajevski-schans als lunet met borstwering, schanskorven en gracht),
   tienduizenden bomen in drie detailniveaus, gras dat meebeweegt in de wind, en houten izba's.
+- **Paarden en massa's** (`js/people.js`): paarden met ruiters, met benen die in galop of
+  stap bewegen (knie en hak buigen, het lijf deint mee). De troepenmassa's in het dal zijn
+  *crowd cards*: rijen soldaten getekend op doorzichtige vlakken, zodat er tienduizenden man
+  kunnen staan zonder dat de telefoon het opgeeft.
 - **Mensen** (`js/people.js`): duizenden soldaten met loop- en werkanimaties in de
   vertex-shader (ook in de schaduw): knieën die buigen, een bovenlijf dat voorover leunt,
   en per soldaat een andere bouw en hoofdhouding. De jassen krijgen plooien en weefsel als

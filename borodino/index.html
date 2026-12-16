@@ -80,12 +80,12 @@
 <div id="draai"><span>Draai je telefoon voor breedbeeld</span><button id="draaiWeg" aria-label="Sluiten">&times;</button></div>
 
 <div id="bediening" class="weg">
-  <div id="balk" role="slider" aria-label="Tijd" aria-valuemin="0" aria-valuemax="84" tabindex="0"><div id="voortgang"></div><div id="knopje"></div></div>
+  <div id="balk" role="slider" aria-label="Tijd" aria-valuemin="0" aria-valuemax="98" tabindex="0"><div id="voortgang"></div><div id="knopje"></div></div>
   <div class="rij">
     <button id="kTerug" aria-label="5 seconden terug"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg></button>
     <button id="kSpeel" aria-label="Pauze"><svg viewBox="0 0 24 24" id="iSpeel"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
     <button id="kVooruit" aria-label="5 seconden vooruit"><svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></svg></button>
-    <span id="klok">0:00 / 1:24</span>
+    <span id="klok">0:00 / 1:38</span>
     <button id="kGeluid" class="duw" aria-label="Geluid uit"><svg viewBox="0 0 24 24" id="iGeluid"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg></button>
     <button id="kScherm" aria-label="Volledig scherm"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg></button>
   </div>
@@ -104,7 +104,7 @@
       <option value="licht">licht (oudere computer)</option>
     </select>
   </div>
-  <div class="uitleg">Met geluid (koptelefoon aanbevolen) &middot; ongeveer anderhalve minuut<br>
+  <div class="uitleg">Met geluid (koptelefoon aanbevolen) &middot; ruim anderhalve minuut<br>
     Tik tijdens het afspelen op het beeld voor de bediening; dubbeltik links of rechts om te spoelen.<br>
     <span class="lang">Alles &mdash; landschap, soldaten, rook, muziek &mdash; wordt live berekend; er worden geen beelden of video&rsquo;s geladen.</span></div>
 </div>
@@ -185,7 +185,7 @@
 
   // tijdbalk: tikken of slepen
   const balk = $('balk');
-  const seekFromEvent = (e) => { const r = balk.getBoundingClientRect(); B.seekTo(B.clamp((e.clientX - r.left) / r.width, 0, 1) * 84); };
+  const seekFromEvent = (e) => { const r = balk.getBoundingClientRect(); B.seekTo(B.clamp((e.clientX - r.left) / r.width, 0, 1) * B.DUR); };
   balk.addEventListener('pointerdown', (e) => { balk.setPointerCapture(e.pointerId); seekFromEvent(e); showControls(true); });
   balk.addEventListener('pointermove', (e) => { if (balk.hasPointerCapture(e.pointerId)) seekFromEvent(e); });
   balk.addEventListener('pointerup', () => showControls());

@@ -15,6 +15,8 @@
     gunAngles: []
   };
   for (let k = -4; k <= 4; k++) L.gunAngles.push(Math.PI + k * 0.25);
+  /* koude opening: camera op de westhelling van de heuvel bij Gorki, pant van zuidwest naar noordwest */
+  L.cold = { C: [-188, -40], a0: Math.PI - 0.55, a1: Math.PI + 0.41 };
   /* de schans als lunet: twee rechte facen met een saillant naar het westen, korte flanken,
    * open aan de achterkant (keel). Lokale punten: x = oost, z = zuid. */
   L.lunette = [[16, -30], [-14, -28], [-36, 0], [-14, 28], [16, 30]].map(p => [L.redoubt[0] + p[0], L.redoubt[1] + p[1]]);
@@ -63,9 +65,10 @@
     const dr = distPoly(L.river, x, z);
     h = lerp(h, 2.2 + dr * 0.03, S(430, 40, dr));
     h = lerp(h, -1.7, S(13, 5, dr));
-    h += 34 * Math.exp(-(x * x + z * z) / (2 * 170 * 170));
+    h += 52 * Math.exp(-(x * x + z * z) / (2 * 205 * 205));
     const rx = x - RX, rz = z - RZ;
     h += 7 * Math.exp(-(rx * rx + rz * rz) / (2 * 120 * 120));
+    h += 70 * S(-2200, -3400, x) * (0.65 + 0.35 * B.fbm2(x / 900, z / 700, 3));
     return h;
   }
   const plateau = rawH(RX, RZ) - 0.4;
@@ -113,8 +116,8 @@
   }
   let xs, zs, nx, nz, hgt;
   function makeGrid() {
-    xs = axis([[RX, 1], [-650, 1.2], [0, 1.1], [L.church[0], 2.5], [-1380, 3]]);
-    zs = axis([[RZ, 1], [500, 1.2], [0, 1.1], [L.church[1], 2.5], [-860, 3]]);
+    xs = axis([[RX, 1], [-650, 1.2], [0, 1.1], [L.church[0], 2.5], [-1380, 3], [-200, 1.4]]);
+    zs = axis([[RZ, 1], [500, 1.2], [0, 1.1], [L.church[1], 2.5], [-860, 3], [-45, 1.4]]);
     nx = xs.length; nz = zs.length;
     hgt = new Float32Array(nx * nz);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) hgt[j * nx + i] = H(xs[i], zs[j]);
@@ -139,7 +142,7 @@
   B.lin = lin;
   const C = {
     grass: lin('#5f6a34'), lush: lin('#4c5e2a'), dry: lin('#8a8150'), stubble: lin('#a8955f'),
-    dirt: lin('#6e5c45'), mud: lin('#4a3d30'), earth: lin('#7a6a52'), bank: lin('#3f4d24'), sand: lin('#8a7a5c')
+    meadow: lin('#6f8236'), trampled: lin('#4f5a2c'), dirt: lin('#6e5c45'), mud: lin('#4a3d30'), earth: lin('#7a6a52'), bank: lin('#3f4d24'), sand: lin('#8a7a5c')
   };
   const hash2 = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -181,6 +184,10 @@
     c.lerp(C.mud, S(120, 50, r) * S(0.7, 0.85, B.noise2(x / 9, z / 9) * 0.5 + 0.5) * 0.45);
     // heuvel bij Gorki: vertrapt rond het hoofdkwartier
     c.lerp(C.dry, S(60, 20, Math.hypot(x + 20, z - 10)) * 0.4);
+    c.lerp(C.meadow, S(360, 220, Math.hypot(x, z)) * 0.9);
+    // het dal onder Gorki: vertrapt, donkerder groen (het slagveld van de opening)
+    const vmask = S(-180, -320, x) * S(-1350, -1150, x) * S(-700, -550, z) * S(800, 650, z);
+    c.lerp(C.trampled, vmask * 0.8);
     c.lerp(C.earth, B.clamp(slope * 1.6 - 0.35, 0, 0.7));
     const n = B.fbm2(x / 35, z / 35, 2) * 0.12;
     c.multiplyScalar(1 + n);
@@ -281,27 +288,43 @@
 
   /* ---------- hemel ---------- */
   B.GLSL_SKY = B.GLSL_NOISE + B.GLSL_ATMOS + /* glsl */`
-  uniform float uCloud; uniform float uTime;
+  uniform float uCloud; uniform float uTime; uniform float uRays; uniform float uCloudDark; uniform float uCloudScale; uniform float uSkyBlue;
   float cloudD(vec2 p){
     float n = fbmv(p*1.2)*0.62 + fbmv(p*4.3+3.0)*0.28 + vnoise(p*13.0)*0.1;
     return smoothstep(0.6-uCloud*0.33, 0.84-uCloud*0.3, n);
   }
   vec3 skyFull(vec3 d, float withSun){
     vec3 col = skyCore(d, withSun);
+    // helderder blauw weg van de zon (koude opening)
+    if(uSkyBlue > 0.0){
+      float muS = max(dot(d, uSunDir), 0.0);
+      col = mix(col, col * vec3(0.5, 0.72, 1.18), uSkyBlue * smoothstep(0.0, 0.22, d.y) * (1.0 - pow(muS, 3.0)));
+    }
     float hy = d.y;
     if(hy > 0.0){
-      vec2 p = d.xz/(hy+0.07) * 0.75 + uTime*vec2(0.0045, 0.0018);
-      float cov = cloudD(p) * smoothstep(0.0, 0.2, hy);
+      vec2 p = d.xz/(hy+0.16) * 0.9 * uCloudScale + uTime*vec2(0.0045, 0.0018);
+      float cov = cloudD(p) * smoothstep(0.0, 0.08, hy);
       // zelfschaduw: hoeveel wolk ligt er tussen dit punt en de zon?
       vec2 sd2 = normalize(uSunDir.xz + 1e-4);
       float occ = cloudD(p + sd2*0.06) * 0.5 + cloudD(p + sd2*0.15) * 0.35 + cloudD(p + sd2*0.3) * 0.25;
       float mu = dot(d, uSunDir);
       vec3 amb = skyCore(vec3(0.0,1.0,0.0), 0.0);
-      vec3 lit = uSunColor*(0.38 + 1.2*pow(max(mu,0.0),4.0)) * exp(-occ*1.8) + amb*0.85;
+      vec3 lit = uSunColor*(0.38 + 1.2*pow(max(mu,0.0),4.0)) * exp(-occ*1.8) * mix(vec3(1.0), vec3(0.86, 0.92, 1.05), uSkyBlue) + amb*0.85;
       vec3 dark = amb*0.5 + uSunColor*0.05;
       vec3 cc = mix(lit, dark, smoothstep(0.35, 1.0, cov) * 0.7);
       cc += uSunColor * 3.0 * pow(max(mu,0.0), 12.0) * (1.0-cov) * smoothstep(0.0, 0.3, cov);
+      float thick = smoothstep(0.55, 1.0, cov) * smoothstep(0.0, 0.5, occ);
+      cc *= 1.0 - uCloudDark * (0.3 * smoothstep(0.3, 1.0, cov) + 0.45 * thick);
       col = mix(col, cc, cov*0.95);
+      // zonnestralen: lichtbanen die vanuit gaten in het wolkendek naar de zon lopen
+      if(uRays > 0.0){
+        vec2 ps = uSunDir.xz/(max(uSunDir.y, 0.05)+0.16) * 0.9 * uCloudScale + uTime*vec2(0.0045, 0.0018);
+        float acc = 0.0;
+        for(int i = 0; i < 10; i++){ float f = (float(i) + 0.5) / 10.0; acc += 1.0 - cloudD(mix(p, ps, f)); }
+        acc /= 10.0;
+        float mr = max(mu, 0.0);
+        col += uSunColor * uRays * pow(acc, 3.0) * (0.12*pow(mr, 10.0) + 0.9*pow(mr, 40.0)) * (1.0 - cov*0.5);
+      }
     }
     col = mix(col, fogColorDir(d), clamp(exp(-max(hy,0.0)*22.0)*0.7, 0.0, 1.0));
     return col;
@@ -478,7 +501,7 @@
 
   function buildForests(scene, q) {
     const rng = B.rng(42);
-    const focus = [[-150, 12], [-650, 500], [RX, RZ], [-1380, -860]];
+    const focus = [[-150, 12], [-650, 500], [RX, RZ], [-1380, -860], [-188, -40]];
     const kinds = ['oak', 'birch', 'pine'];
     const lists = {};
     const step = q.trees;
@@ -503,6 +526,17 @@
       const tile = Math.floor((x + 6000) / 2500) * 10 + Math.floor((z + 6000) / 2500);
       const key = kind + '|' + tile + '|' + hi;
       (lists[key] = lists[key] || []).push([x, z, 0.75 + rng() * 0.6, rng() * 6.28]);
+    }
+    {
+      const CO = L.cold;
+      for (let i = 0; i < 46; i++) {
+        const a = CO.a1 + 0.3 + rng() * 0.4, r = 60 + rng() * 80;
+        const x = CO.C[0] + Math.cos(a) * r, z = CO.C[1] + Math.sin(a) * r;
+        const kind = rng() < 0.75 ? 'oak' : 'birch';
+        const tile = Math.floor((x + 6000) / 2500) * 10 + Math.floor((z + 6000) / 2500);
+        const key = kind + '|' + tile + '|2';
+        (lists[key] = lists[key] || []).push([x, z, 0.95 + rng() * 0.5, rng() * 6.28]);
+      }
     }
     const out = [];
     let total = 0; const geoCache = {}; const mat = treeMat();
@@ -544,7 +578,7 @@
   /* ---------- gras rond de draaiplekken ---------- */
   function grassGeo() {
     const rng = B.rng(9); const pos = [], nor = [], col = [];
-    const base = lin('#262d14'), tipA = lin('#7d7845'), tipB = lin('#5d6631');
+    const base = lin('#39421d'), tipA = lin('#86844a'), tipB = lin('#677238');
     const blades = 12;
     for (let b = 0; b < blades; b++) {
       const a = rng() * Math.PI * 2, d = rng() * 0.28;
@@ -593,7 +627,8 @@
     const defs = {
       mound: { cx: -150, cz: 14, rad: 46, n: q.grass * 0.8, avoid: null },
       column: { cx: -640, cz: 520, rad: 42, n: q.grass, avoid: 'road' },
-      redoubt: { cx: RX + 8, cz: RZ, rad: 75, n: q.grass * 1.2, avoid: 'redoubt' }
+      redoubt: { cx: RX + 8, cz: RZ, rad: 75, n: q.grass * 1.2, avoid: 'redoubt' },
+      cold: { cx: L.cold.C[0] - 30, cz: L.cold.C[1] - 2, rad: 48, n: q.grass * 1.3, avoid: null, scale: 0.42 }
     };
     for (const name in defs) {
       const d = defs[name]; const rng = B.rng(name.length * 31);
@@ -611,7 +646,7 @@
         }
         if (B.noise2(x / 4, z / 4) < -0.55) continue;
         const edge = B.smooth(d.rad, d.rad * 0.6, rr); if (rng() > edge) continue;
-        list.push([x, z, (0.55 + rng() * 0.5) * (0.5 + 0.5 * edge), rng() * 6.28]);
+        list.push([x, z, (0.55 + rng() * 0.5) * (0.5 + 0.5 * edge) * (d.scale || 1), rng() * 6.28]);
       }
       const mesh = new THREE.InstancedMesh(geo, mat, list.length);
       const m4 = new THREE.Matrix4();
