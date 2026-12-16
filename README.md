@@ -57,3 +57,9 @@ achter zich aan... 👮
 - `game.js` bevat de volledige stad (datagedreven plattegrond), de
   first-person besturing, autofysica, voetgangers, politie en audio
   (WebAudio, zonder geluidsbestanden)
+
+## Ander project in deze repository
+
+- **[`borodino/`](borodino/)**: een losstaande filmische openingsscène in realtime 3D over
+  de slag bij Borodino (1812), naar *Oorlog en vrede*. Open `borodino/index.html`; zie
+  [`borodino/README.md`](borodino/README.md).

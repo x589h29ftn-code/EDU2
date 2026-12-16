@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Borodino, 1812 — openingsscène</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#e9e4d8;
+    font-family:Georgia,"Times New Roman",serif}
+  canvas#beeld{display:block;width:100%;height:100%}
+  #start,#einde{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 60%,#1d1a16 0%,#000 75%);z-index:20;flex-direction:column;text-align:center}
+  #einde{background:transparent;display:none;justify-content:flex-end;padding-bottom:16vh}
+  h1{font-weight:400;font-size:clamp(40px,7vw,86px);letter-spacing:.12em;margin:0;text-transform:uppercase}
+  .sub{font-style:italic;color:#b8ad98;margin:10px 0 34px;font-size:clamp(15px,1.6vw,20px)}
+  .knop{background:none;border:1px solid #b8ad98;color:#e9e4d8;font:inherit;font-size:18px;letter-spacing:.2em;
+    text-transform:uppercase;padding:14px 44px;cursor:pointer;transition:background .2s}
+  .knop:hover{background:rgba(233,228,216,.12)}
+  .knop:disabled{opacity:.4;cursor:wait}
+  .kwal{margin-top:22px;font-size:14px;color:#8f8676}
+  .kwal select{background:#111;color:#e9e4d8;border:1px solid #555;font:inherit;padding:3px 6px}
+  .uitleg{margin-top:28px;font-size:13px;color:#7d7566;line-height:1.7}
+  #titel{position:fixed;left:0;right:0;bottom:17vh;text-align:center;z-index:10;pointer-events:none;
+    font-size:clamp(16px,1.9vw,26px);font-style:italic;text-shadow:0 1px 8px rgba(0,0,0,.9);padding:0 10vw}
+  #titel .groot{font-style:normal;font-size:clamp(40px,6vw,80px);letter-spacing:.14em;text-transform:uppercase}
+  #titel .klein{font-size:clamp(14px,1.4vw,20px);color:#c9bfa9;margin-top:6px;letter-spacing:.06em}
+  #tijd{position:fixed;right:14px;top:10px;font:12px/1 Consolas,monospace;color:#6f6a60;z-index:11}
+  #hulp{position:fixed;left:14px;top:10px;font:12px/1.4 Consolas,monospace;color:#6f6a60;z-index:11}
+  .verborgen #tijd,.verborgen #hulp{display:none}
+  #laden{margin-top:18px;font-size:14px;color:#8f8676;min-height:1.4em}
+</style>
+</head>
+<body>
+<canvas id="beeld"></canvas>
+<div id="titel"></div>
+<div id="tijd"></div>
+<div id="hulp">spatie pauze &middot; &larr;/&rarr; spoelen &middot; F volledig scherm &middot; M geluid &middot; H verberg</div>
+
+<div id="start">
+  <h1>Borodino</h1>
+  <div class="sub">Een openingsscène in realtime 3D &mdash; naar <i>Oorlog en vrede</i> van Lev Tolstoj</div>
+  <button class="knop" id="speel" disabled>Afspelen</button>
+  <div id="laden">De wereld wordt opgebouwd&hellip;</div>
+  <div class="kwal">Beeldkwaliteit:
+    <select id="kwaliteit">
+      <option value="hoog">hoog</option>
+      <option value="normaal">normaal</option>
+      <option value="licht">licht (oudere laptop)</option>
+    </select>
+  </div>
+  <div class="uitleg">Met geluid (koptelefoon aanbevolen) &middot; ongeveer anderhalve minuut<br>
+    Alles &mdash; landschap, soldaten, rook, muziek &mdash; wordt live berekend; er worden geen beelden of video&rsquo;s geladen.</div>
+</div>
+<div id="einde"><button class="knop" onclick="B.restart()">Opnieuw afspelen</button></div>
+
+<script src="lib/three.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/world.js"></script>
+<script src="js/people.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/director.js"></script>
+<script>
+(function(){
+  const p = B.params;
+  const kwal = document.getElementById('kwaliteit');
+  const saved = localStorage.getItem('borodino-kwaliteit');
+  if (p.get('q')) kwal.value = p.get('q'); else if (saved) kwal.value = saved;
+  let built = false;
+  function build(){
+    built = true;
+    B.init(kwal.value);
+    B.start();
+  }
+  // testmodus: ?t=30 toont direct één beeld op dat moment
+  if (p.has('t')) {
+    document.getElementById('start').style.display = 'none';
+    document.getElementById('hulp').style.display = 'none';
+    setTimeout(function(){
+      B.init(kwal.value);
+      B.renderAt(parseFloat(p.get('t')));
+      window.__klaar = true;
+    }, 10);
+    return;
+  }
+  setTimeout(function(){
+    try { build(); document.getElementById('speel').disabled = false; document.getElementById('laden').textContent = ''; }
+    catch(e){ document.getElementById('laden').textContent = 'Er ging iets mis: ' + e.message; throw e; }
+  }, 50);
+  kwal.addEventListener('change', function(){
+    localStorage.setItem('borodino-kwaliteit', kwal.value);
+    location.reload();
+  });
+  document.getElementById('speel').addEventListener('click', function(){
+    try { B.Audio.init(); } catch(e) { console.warn(e); }
+    document.getElementById('start').style.display = 'none';
+    B.play();
+  });
+  window.addEventListener('keydown', function(e){
+    if (document.getElementById('start').style.display !== 'none') return;
+    if (e.code === 'Space') { e.preventDefault(); B.togglePause(); }
+    else if (e.code === 'ArrowRight') B.seek(5);
+    else if (e.code === 'ArrowLeft') B.seek(-5);
+    else if (e.code === 'KeyF') { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); }
+    else if (e.code === 'KeyH') document.body.classList.toggle('verborgen');
+    else if (e.code === 'KeyM') { B.muted = !B.muted; B.Audio.setMuted(B.muted); }
+  });
+})();
+</script>
+</body>
+</html>
