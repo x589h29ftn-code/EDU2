@@ -58,7 +58,7 @@
         p.y = ground(p.x, p.z) + 2.1;
         const pitch = 0.05;
         const look = V3(p.x + Math.cos(yaw) * 100, p.y + Math.tan(pitch) * 100, p.z + Math.sin(yaw) * 100);
-        return { pos: p, look, fov: 33, focus: 1000, aperture: 0, hand: 1.2 };
+        return { pos: p, look, fov: 33, focus: 1000, aperture: 0, hand: 0.8 };
       },
       shadow: [V3(CO.C[0] - 28, ground(CO.C[0] - 28, CO.C[1]), CO.C[1] - 4), 60], grass: ['cold']
     };
@@ -238,13 +238,19 @@
     const nf = B.FX.nearFlash(tt, camera.position);
     if (nf.f) { flashLight.position.set(nf.f.x, nf.f.y, nf.f.z); flashLight.intensity = Math.min(1, nf.i) * 22; }
     else flashLight.intensity = 0;
-    if (c.hand || nf.shake > 0.05) {
-      const k = (c.hand ? 0.004 * c.hand : 0) + Math.min(0.05, nf.shake * 0.035);
+    // handcamera: rustige, vloeiende bewegingen (geen snelle trilling)
+    const hand = c.hand || 0;
+    if (hand) {
+      camera.rotation.x += (Math.sin(tt * 1.3) * 0.6 + Math.sin(tt * 2.9 + 1.7) * 0.3 + Math.sin(tt * 6.1 + 0.5) * 0.06) * 0.0045 * hand;
+      camera.rotation.y += (Math.sin(tt * 0.9 + 0.4) * 0.6 + Math.sin(tt * 2.3 + 2.1) * 0.3 + Math.sin(tt * 5.3 + 1.1) * 0.06) * 0.0055 * hand;
+      camera.rotation.z += Math.sin(tt * 0.7 + 0.3) * 0.003 * hand;
+    }
+    // korte schok bij kanonschoten en inslagen dichtbij
+    if (nf.shake > 0.05) {
+      const k = Math.min(0.03, nf.shake * 0.02);
       camera.rotation.x += (Math.sin(tt * 37.1) + Math.sin(tt * 23.3)) * k;
       camera.rotation.y += (Math.sin(tt * 29.7) + Math.cos(tt * 41.9)) * k;
       camera.rotation.z += Math.sin(tt * 17.3) * k * 0.5;
-      camera.rotation.x += Math.sin(tt * 0.9) * 0.004 * (c.hand || 0);
-      camera.rotation.y += Math.sin(tt * 0.6 + 1) * 0.006 * (c.hand || 0);
     }
 
     // ambient voor de rook
